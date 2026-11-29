@@ -407,6 +407,22 @@ async function main() {
           "INSERT INTO auth_attack_events (ip_key, account_hmac, created_at_ms) VALUES ('ip-1', ?, ?)"
         )
         .bind(accountHmacA, Date.now()),
+      db1
+        .prepare(
+          `INSERT INTO cover_files (id, user_id, edition_id, content_type, bytes, byte_size, sha256, created_at, updated_at)
+           VALUES ('cfile-a', ?, 'ed-a', 'image/webp', ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          userA,
+          new Uint8Array([
+            0x52, 0x49, 0x46, 0x46, 0x1a, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42,
+            0x50,
+          ]),
+          12,
+          "a".repeat(64),
+          now,
+          now
+        ),
     ]);
 
     // Encerra completamente o Isolate 1 (cold start real!)
@@ -443,14 +459,48 @@ async function main() {
         .first();
       assert.equal(undoA?.id, "undo-1");
 
-      // Isolamento A/B: Usuário B não enxerga nada de A
+      // Verifica persistência real do BLOB de cover_files após cold start entre isolates
+      const coverFileA = await db2
+        .prepare(
+          "SELECT content_type, bytes, byte_size, sha256 FROM cover_files WHERE user_id = ? AND edition_id = ?"
+        )
+        .bind(userA, "ed-a")
+        .first();
+      assert.equal(coverFileA?.content_type, "image/webp");
+      assert.equal(Number(coverFileA?.byte_size), 12);
+      assert.equal(coverFileA?.sha256, "a".repeat(64));
+      assert.ok(
+        coverFileA?.bytes,
+        "BLOB de cover_files deve sobreviver ao cold start"
+      );
+
+      // Verifica EXPLAIN QUERY PLAN da cota de cover_files (usa índice sem ler bytes)
+      const quotaPlan = await db2
+        .prepare(
+          "EXPLAIN QUERY PLAN SELECT COUNT(*) AS cnt, COALESCE(SUM(byte_size), 0) AS total_bytes FROM cover_files WHERE user_id = ?"
+        )
+        .bind(userA)
+        .all();
+      assert.ok(
+        (quotaPlan.results ?? []).some((r) =>
+          String(r.detail ?? "").includes("idx_cover_files_user_size")
+        ),
+        "Consulta de cota cover_files deve usar idx_cover_files_user_size"
+      );
+
+      // Isolamento A/B: Usuário B não enxerga nada de A (inclusive cover_files)
       const worksForB = await db2
         .prepare("SELECT id FROM works WHERE user_id = ?")
         .bind(userB)
         .all();
+      const coversForB = await db2
+        .prepare("SELECT id FROM cover_files WHERE user_id = ?")
+        .bind(userB)
+        .all();
       assert.equal(worksForB.results.length, 0);
+      assert.equal(coversForB.results.length, 0);
       console.log(
-        "[OK] Persistência real entre isolates workerd (cold start) e isolamento A/B verificados"
+        "[OK] Persistência real entre isolates workerd (cold start, incl. BLOB cover_files) e isolamento A/B verificados"
       );
 
       // 4. Rejeição direta de FKs compostas entre usuários no workerd D1
@@ -502,11 +552,19 @@ async function main() {
           .bind(userB, now)
           .run()
       );
+      await expectForeignKeyFailure("cover_files(edition_id, user_id)", () =>
+        db2
+          .prepare(
+            "INSERT INTO cover_files (id, user_id, edition_id, content_type, bytes, byte_size, sha256, created_at, updated_at) VALUES ('cf-x', ?, 'ed-a', 'image/webp', ?, 4, '0000', ?, ?)"
+          )
+          .bind(userB, new Uint8Array([1, 2, 3, 4]), now, now)
+          .run()
+      );
       console.log(
-        "[OK] 6/6 FKs compostas rejeitadas com 'FOREIGN KEY constraint failed' no runtime workerd D1"
+        "[OK] 7/7 FKs compostas (incl. cover_files) rejeitadas com 'FOREIGN KEY constraint failed' no runtime workerd D1"
       );
 
-      // 5. Exclusão atômica em cascata (A-24) via d1.batch() incluindo auth_login_attempts
+      // 5. Exclusão atômica em cascata (A-24) via d1.batch() incluindo cover_files + auth_login_attempts
       await db2.batch([
         db2
           .prepare(
@@ -521,6 +579,7 @@ async function main() {
             "DELETE FROM auth_secrets WHERE user_id = ? OR account_hmac = ?"
           )
           .bind(userA, accountHmacA),
+        db2.prepare("DELETE FROM cover_files WHERE user_id = ?").bind(userA),
         db2.prepare("DELETE FROM undo_snapshots WHERE user_id = ?").bind(userA),
         db2.prepare("DELETE FROM import_jobs WHERE user_id = ?").bind(userA),
         db2.prepare("DELETE FROM user_settings WHERE user_id = ?").bind(userA),
@@ -549,6 +608,7 @@ async function main() {
         "user_settings",
         "undo_snapshots",
         "import_jobs",
+        "cover_files",
         "auth_secrets",
       ];
       for (const tbl of tablesByUserId) {
