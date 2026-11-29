@@ -19,6 +19,7 @@
     "format:check": "prettier --check --ignore-unknown .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:d1:workerd": "node scripts/test-d1-workerd.mjs",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
