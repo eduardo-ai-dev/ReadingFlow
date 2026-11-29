@@ -23,6 +23,8 @@ import {
   wishlistTable,
   sessionsTable,
   userSettingsTable,
+  undoSnapshotsTable,
+  importJobsTable,
 } from "./schema";
 import type {
   Work,
@@ -33,6 +35,8 @@ import type {
   Review,
   ReadingGoal,
   WishlistItem,
+  ImportJob,
+  ImportPendingItem,
   UserProfile,
   UserSettings,
   BookFormat,
@@ -83,12 +87,15 @@ export async function ormCreateUser(user: {
   theme?: string;
   density?: string;
   motion?: string;
+  fx?: string;
   defaultCurrency?: string;
   threeD?: string;
   goalsCountRereads?: boolean;
   maxSimultaneousReadings?: number;
   telemetryOptOut?: boolean;
   onboardingCompleted?: boolean;
+  onboardingGoal?: string | null;
+  preferredFormatsJson?: string;
   acceptedTermsVersion?: string;
   acceptedTermsAt: string;
   createdAt: string;
@@ -107,12 +114,15 @@ export async function ormUpdateUser(
     theme: string;
     density: string;
     motion: string;
+    fx: string;
     defaultCurrency: string;
     threeD: string;
     goalsCountRereads: boolean;
     maxSimultaneousReadings: number;
     telemetryOptOut: boolean;
     onboardingCompleted: boolean;
+    onboardingGoal: string | null;
+    preferredFormatsJson: string;
   }>
 ) {
   const db = getOrmDb();
@@ -139,10 +149,19 @@ function assertNonEmptyUserId(userId: string | undefined | null): string {
   return clean;
 }
 
-export async function ormDeleteUser(id: string) {
+export async function ormDeleteUser(id: string, accountHmac?: string) {
   const userId = assertNonEmptyUserId(id);
   const d1 = getD1Database();
-  await d1.batch([
+  const statements = [
+    ...(accountHmac
+      ? [
+          d1
+            .prepare("DELETE FROM auth_login_attempts WHERE account_hmac = ?")
+            .bind(accountHmac),
+        ]
+      : []),
+    d1.prepare("DELETE FROM undo_snapshots WHERE user_id = ?").bind(userId),
+    d1.prepare("DELETE FROM import_jobs WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM auth_secrets WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM user_settings WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
@@ -155,7 +174,8 @@ export async function ormDeleteUser(id: string) {
     d1.prepare("DELETE FROM editions WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM works WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM users WHERE id = ?").bind(userId),
-  ]);
+  ];
+  await d1.batch(statements);
 }
 
 const DEFAULT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -312,11 +332,17 @@ export async function ormGetEditions(userId: string): Promise<Edition[]> {
     isbn13: r.isbn13 ?? undefined,
     isbn10: r.isbn10 ?? undefined,
     title: r.title,
+    subtitle: r.subtitle ?? undefined,
     publisher: r.publisher ?? undefined,
     language: r.language ?? "pt-BR",
     format: r.format as BookFormat,
     pages: r.pages ?? undefined,
     durationSeconds: r.durationSeconds ?? undefined,
+    publishedOn: r.publishedOn ?? undefined,
+    editionLabel: r.editionLabel ?? undefined,
+    heightMm: r.heightMm ?? undefined,
+    widthMm: r.widthMm ?? undefined,
+    thicknessMm: r.thicknessMm ?? undefined,
     coverUrl: r.coverUrl ?? undefined,
     coverSource: (r.coverSource as Edition["coverSource"]) ?? null,
     coverLocked: Boolean(r.coverLocked),
@@ -324,7 +350,7 @@ export async function ormGetEditions(userId: string): Promise<Edition[]> {
     coverColor: r.coverColor ?? undefined,
     coverAccentColor: r.coverAccentColor ?? undefined,
     contributors: JSON.parse(r.contributorsJson || "[]") as Contributor[],
-    source: "manual",
+    source: (r.source as Edition["source"]) ?? "manual",
     createdAt: r.createdAt,
   }));
 }
@@ -338,10 +364,16 @@ export async function ormInsertEdition(edition: Edition): Promise<void> {
     isbn13: edition.isbn13,
     isbn10: edition.isbn10,
     title: edition.title,
+    subtitle: edition.subtitle,
     publisher: edition.publisher,
     format: edition.format,
     pages: edition.pages,
     durationSeconds: edition.durationSeconds,
+    publishedOn: edition.publishedOn,
+    editionLabel: edition.editionLabel,
+    heightMm: edition.heightMm,
+    widthMm: edition.widthMm,
+    thicknessMm: edition.thicknessMm,
     coverUrl: edition.coverUrl,
     coverSource: edition.coverSource ?? null,
     coverLocked: Boolean(edition.coverLocked),
@@ -350,8 +382,39 @@ export async function ormInsertEdition(edition: Edition): Promise<void> {
     coverAccentColor: edition.coverAccentColor,
     contributorsJson: JSON.stringify(edition.contributors),
     language: edition.language,
+    source: edition.source ?? "manual",
     createdAt: edition.createdAt,
   });
+}
+
+export async function ormDeleteWork(
+  workId: string,
+  userId: string
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .delete(worksTable)
+    .where(
+      and(
+        eq(worksTable.id, workId),
+        eq(worksTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+export async function ormDeleteEdition(
+  editionId: string,
+  userId: string
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .delete(editionsTable)
+    .where(
+      and(
+        eq(editionsTable.id, editionId),
+        eq(editionsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
 }
 
 // ============================================================================
@@ -414,6 +477,7 @@ export async function ormGetLibraryItems(
     store: r.store ?? undefined,
     condition: (r.condition as LibraryItem["condition"]) ?? undefined,
     notes: r.notes ?? undefined,
+    importBatchId: r.importBatchId ?? undefined,
     createdAt: r.createdAt,
   }));
 }
@@ -443,6 +507,7 @@ export async function ormInsertLibraryItem(
     store: item.store,
     condition: item.condition,
     notes: item.notes,
+    importBatchId: item.importBatchId ?? null,
     favorite: false,
     coverUrl: cover?.coverUrl ?? null,
     coverSource: cover?.coverSource ?? null,
@@ -512,6 +577,7 @@ export async function ormGetReadings(userId: string): Promise<Reading[]> {
     userId: r.userId,
     workId: r.workId,
     editionId: r.editionId ?? undefined,
+    libraryItemId: r.libraryItemId ?? undefined,
     format: r.format as BookFormat,
     status: r.status as ReadingStatus,
     startedOn: r.startedOn ?? undefined,
@@ -519,8 +585,13 @@ export async function ormGetReadings(userId: string): Promise<Reading[]> {
     progressUnit: r.progressUnit as ProgressUnit,
     progressValue: r.progressValue,
     progressTotal: r.progressTotal ?? undefined,
+    dailyLogs: r.dailyLogsJson
+      ? (JSON.parse(r.dailyLogsJson) as Reading["dailyLogs"])
+      : undefined,
     countsForGoals: r.countsForGoals,
+    notes: r.notes ?? undefined,
     abandonReason: r.abandonReason ?? undefined,
+    importBatchId: r.importBatchId ?? undefined,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   }));
@@ -530,18 +601,22 @@ export async function ormInsertReading(reading: Reading): Promise<void> {
   const db = getOrmDb();
   await db.insert(readingsTable).values({
     id: reading.id,
-    userId: reading.userId,
+    userId: assertNonEmptyUserId(reading.userId),
     workId: reading.workId,
-    editionId: reading.editionId,
+    editionId: reading.editionId ?? null,
+    libraryItemId: reading.libraryItemId ?? null,
     format: reading.format,
     status: reading.status,
-    startedOn: reading.startedOn,
-    finishedOn: reading.finishedOn,
+    startedOn: reading.startedOn ?? null,
+    finishedOn: reading.finishedOn ?? null,
     progressUnit: reading.progressUnit,
     progressValue: reading.progressValue,
-    progressTotal: reading.progressTotal,
+    progressTotal: reading.progressTotal ?? null,
+    dailyLogsJson: JSON.stringify(reading.dailyLogs ?? []),
     countsForGoals: reading.countsForGoals,
-    abandonReason: reading.abandonReason,
+    notes: reading.notes ?? null,
+    abandonReason: reading.abandonReason ?? null,
+    importBatchId: reading.importBatchId ?? null,
     createdAt: reading.createdAt ?? reading.updatedAt,
     updatedAt: reading.updatedAt,
   });
@@ -556,6 +631,13 @@ export async function ormUpdateReading(
   await db
     .update(readingsTable)
     .set({
+      ...(data.editionId !== undefined
+        ? { editionId: data.editionId ?? null }
+        : {}),
+      ...(data.libraryItemId !== undefined
+        ? { libraryItemId: data.libraryItemId ?? null }
+        : {}),
+      ...(data.format !== undefined ? { format: data.format } : {}),
       ...(data.status !== undefined ? { status: data.status } : {}),
       ...(data.progressValue !== undefined
         ? { progressValue: data.progressValue }
@@ -564,17 +646,46 @@ export async function ormUpdateReading(
         ? { progressUnit: data.progressUnit }
         : {}),
       ...(data.progressTotal !== undefined
-        ? { progressTotal: data.progressTotal }
+        ? { progressTotal: data.progressTotal ?? null }
         : {}),
-      ...(data.startedOn !== undefined ? { startedOn: data.startedOn } : {}),
-      ...(data.finishedOn !== undefined ? { finishedOn: data.finishedOn } : {}),
+      ...(data.dailyLogs !== undefined
+        ? { dailyLogsJson: JSON.stringify(data.dailyLogs ?? []) }
+        : {}),
+      ...(data.countsForGoals !== undefined
+        ? { countsForGoals: data.countsForGoals }
+        : {}),
+      ...(data.startedOn !== undefined
+        ? { startedOn: data.startedOn ?? null }
+        : {}),
+      ...(data.finishedOn !== undefined
+        ? { finishedOn: data.finishedOn ?? null }
+        : {}),
+      ...(data.notes !== undefined ? { notes: data.notes ?? null } : {}),
       ...(data.abandonReason !== undefined
-        ? { abandonReason: data.abandonReason }
+        ? { abandonReason: data.abandonReason ?? null }
         : {}),
-      updatedAt: new Date().toISOString(),
+      updatedAt: data.updatedAt ?? new Date().toISOString(),
     })
     .where(
-      and(eq(readingsTable.id, readingId), eq(readingsTable.userId, userId))
+      and(
+        eq(readingsTable.id, readingId),
+        eq(readingsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+export async function ormDeleteReading(
+  readingId: string,
+  userId: string
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .delete(readingsTable)
+    .where(
+      and(
+        eq(readingsTable.id, readingId),
+        eq(readingsTable.userId, assertNonEmptyUserId(userId))
+      )
     );
 }
 
@@ -598,6 +709,7 @@ export async function ormGetReviews(userId: string): Promise<Review[]> {
     narrationRating: r.narrationRating ?? undefined,
     body: r.body ?? undefined,
     isPrivate: r.isPrivate,
+    importBatchId: r.importBatchId ?? undefined,
     updatedAt: r.updatedAt,
   }));
 }
@@ -619,9 +731,10 @@ export async function ormUpsertReview(review: Review): Promise<void> {
       .update(reviewsTable)
       .set({
         rating: review.rating,
-        narrationRating: review.narrationRating,
-        body: review.body,
+        narrationRating: review.narrationRating ?? null,
+        body: review.body ?? null,
         isPrivate: review.isPrivate,
+        importBatchId: review.importBatchId ?? null,
         updatedAt: review.updatedAt,
       })
       .where(
@@ -633,12 +746,13 @@ export async function ormUpsertReview(review: Review): Promise<void> {
   } else {
     await db.insert(reviewsTable).values({
       id: review.id,
-      userId: review.userId,
+      userId: assertNonEmptyUserId(review.userId),
       workId: review.workId,
       rating: review.rating,
-      narrationRating: review.narrationRating,
-      body: review.body,
+      narrationRating: review.narrationRating ?? null,
+      body: review.body ?? null,
       isPrivate: review.isPrivate,
+      importBatchId: review.importBatchId ?? null,
       createdAt: review.updatedAt,
       updatedAt: review.updatedAt,
     });
@@ -668,6 +782,9 @@ export async function ormGetGoals(userId: string): Promise<ReadingGoal[]> {
     targetValue: r.targetValue,
     tolerancePercent: r.tolerancePercent,
     countRereads: r.countRereads,
+    formats: r.formatsJson
+      ? (JSON.parse(r.formatsJson) as BookFormat[])
+      : undefined,
     paused: r.paused,
     pausedAt: r.pausedAt ?? undefined,
     createdAt: r.createdAt,
@@ -678,7 +795,7 @@ export async function ormInsertGoal(goal: ReadingGoal): Promise<void> {
   const db = getOrmDb();
   await db.insert(goalsTable).values({
     id: goal.id,
-    userId: goal.userId,
+    userId: assertNonEmptyUserId(goal.userId),
     title: goal.title,
     kind: goal.kind,
     period: goal.period,
@@ -687,6 +804,7 @@ export async function ormInsertGoal(goal: ReadingGoal): Promise<void> {
     targetValue: goal.targetValue,
     tolerancePercent: goal.tolerancePercent,
     countRereads: goal.countRereads,
+    formatsJson: goal.formats ? JSON.stringify(goal.formats) : null,
     paused: Boolean(goal.paused),
     pausedAt: goal.pausedAt ?? null,
     createdAt: goal.createdAt,
@@ -699,7 +817,13 @@ export async function ormUpdateGoal(
   data: Partial<
     Pick<
       ReadingGoal,
-      "title" | "targetValue" | "endsOn" | "paused" | "pausedAt"
+      | "title"
+      | "targetValue"
+      | "endsOn"
+      | "paused"
+      | "pausedAt"
+      | "countRereads"
+      | "formats"
     >
   >
 ): Promise<void> {
@@ -713,9 +837,22 @@ export async function ormUpdateGoal(
         : {}),
       ...(data.endsOn !== undefined ? { endsOn: data.endsOn } : {}),
       ...(data.paused !== undefined ? { paused: data.paused } : {}),
-      ...(data.pausedAt !== undefined ? { pausedAt: data.pausedAt } : {}),
+      ...(data.pausedAt !== undefined
+        ? { pausedAt: data.pausedAt ?? null }
+        : {}),
+      ...(data.countRereads !== undefined
+        ? { countRereads: data.countRereads }
+        : {}),
+      ...(data.formats !== undefined
+        ? { formatsJson: data.formats ? JSON.stringify(data.formats) : null }
+        : {}),
     })
-    .where(and(eq(goalsTable.id, goalId), eq(goalsTable.userId, userId)));
+    .where(
+      and(
+        eq(goalsTable.id, goalId),
+        eq(goalsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
 }
 
 export async function ormDeleteGoal(
@@ -725,7 +862,12 @@ export async function ormDeleteGoal(
   const db = getOrmDb();
   await db
     .delete(goalsTable)
-    .where(and(eq(goalsTable.id, goalId), eq(goalsTable.userId, userId)));
+    .where(
+      and(
+        eq(goalsTable.id, goalId),
+        eq(goalsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
 }
 
 // ============================================================================
@@ -748,8 +890,11 @@ export async function ormGetWishlist(userId: string): Promise<WishlistItem[]> {
     priority: r.priority as WishlistItem["priority"],
     targetPrice: r.targetPrice ?? undefined,
     currency: r.currency,
+    whereToBuy: r.whereToBuy ?? undefined,
     notes: r.notes ?? undefined,
     status: r.status as WishStatus,
+    resolvedAt: r.resolvedAt ?? undefined,
+    libraryItemId: r.libraryItemId ?? undefined,
     createdAt: r.createdAt,
   }));
 }
@@ -758,14 +903,17 @@ export async function ormInsertWishlistItem(item: WishlistItem): Promise<void> {
   const db = getOrmDb();
   await db.insert(wishlistTable).values({
     id: item.id,
-    userId: item.userId,
+    userId: assertNonEmptyUserId(item.userId),
     workId: item.workId,
-    editionId: item.editionId,
+    editionId: item.editionId ?? null,
     priority: item.priority,
-    targetPrice: item.targetPrice,
+    targetPrice: item.targetPrice ?? null,
     currency: item.currency,
-    notes: item.notes,
+    whereToBuy: item.whereToBuy ?? null,
+    notes: item.notes ?? null,
     status: item.status,
+    resolvedAt: item.resolvedAt ?? null,
+    libraryItemId: item.libraryItemId ?? null,
     createdAt: item.createdAt,
   });
 }
@@ -777,7 +925,12 @@ export async function ormDeleteWishlistItem(
   const db = getOrmDb();
   await db
     .delete(wishlistTable)
-    .where(and(eq(wishlistTable.id, wishId), eq(wishlistTable.userId, userId)));
+    .where(
+      and(
+        eq(wishlistTable.id, wishId),
+        eq(wishlistTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
 }
 
 export async function ormGetUserSettings(userId: string) {
@@ -798,11 +951,13 @@ export async function ormUpsertUserSettings(settings: {
   shelfLayoutJson: string;
   ambientPreferencesJson: string;
   focusDefaultMode: string;
+  hapticsEnabled?: boolean;
   onboardingGuideJson?: string;
   updatedAt: string;
 }) {
   const db = getOrmDb();
-  const existing = await ormGetUserSettings(settings.userId);
+  const safeUserId = assertNonEmptyUserId(settings.userId);
+  const existing = await ormGetUserSettings(safeUserId);
   if (existing) {
     await db
       .update(userSettingsTable)
@@ -814,18 +969,177 @@ export async function ormUpsertUserSettings(settings: {
         shelfLayoutJson: settings.shelfLayoutJson,
         ambientPreferencesJson: settings.ambientPreferencesJson,
         focusDefaultMode: settings.focusDefaultMode,
+        ...(settings.hapticsEnabled !== undefined
+          ? { hapticsEnabled: settings.hapticsEnabled }
+          : {}),
         ...(settings.onboardingGuideJson !== undefined
           ? { onboardingGuideJson: settings.onboardingGuideJson }
           : {}),
         updatedAt: settings.updatedAt,
       })
-      .where(eq(userSettingsTable.userId, settings.userId));
+      .where(eq(userSettingsTable.userId, safeUserId));
   } else {
     await db.insert(userSettingsTable).values({
       ...settings,
+      userId: safeUserId,
+      hapticsEnabled: settings.hapticsEnabled ?? true,
       onboardingGuideJson: settings.onboardingGuideJson ?? "{}",
     });
   }
+}
+
+// ============================================================================
+// UNDO SNAPSHOTS & IMPORT JOBS (PERSISTIDOS EM D1)
+// ============================================================================
+
+export interface UndoSnapshotRecord {
+  id: string;
+  userId: string;
+  label: string;
+  payloadJson: string;
+  createdAtMs: number;
+  expiresAtMs: number;
+}
+
+export async function ormUpsertUndoSnapshot(
+  snapshot: UndoSnapshotRecord
+): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(snapshot.userId);
+  const d1 = getD1Database();
+  await d1
+    .prepare(
+      `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         id = excluded.id,
+         label = excluded.label,
+         payload_json = excluded.payload_json,
+         created_at_ms = excluded.created_at_ms,
+         expires_at_ms = excluded.expires_at_ms`
+    )
+    .bind(
+      safeUserId,
+      snapshot.id,
+      snapshot.label,
+      snapshot.payloadJson,
+      snapshot.createdAtMs,
+      snapshot.expiresAtMs
+    )
+    .run();
+}
+
+export async function ormGetUndoSnapshot(
+  userId: string
+): Promise<UndoSnapshotRecord | null> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const db = getOrmDb();
+  const rows = await db
+    .select()
+    .from(undoSnapshotsTable)
+    .where(eq(undoSnapshotsTable.userId, safeUserId));
+  const row = rows[0];
+  if (!row) return null;
+  if (row.expiresAtMs <= Date.now()) {
+    await db
+      .delete(undoSnapshotsTable)
+      .where(eq(undoSnapshotsTable.userId, safeUserId));
+    return null;
+  }
+  return {
+    id: row.id,
+    userId: row.userId,
+    label: row.label,
+    payloadJson: row.payloadJson,
+    createdAtMs: row.createdAtMs,
+    expiresAtMs: row.expiresAtMs,
+  };
+}
+
+export async function ormDeleteUndoSnapshot(userId: string): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const db = getOrmDb();
+  await db
+    .delete(undoSnapshotsTable)
+    .where(eq(undoSnapshotsTable.userId, safeUserId));
+}
+
+export async function ormGetImportJobs(userId: string): Promise<ImportJob[]> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const db = getOrmDb();
+  const rows = await db
+    .select()
+    .from(importJobsTable)
+    .where(eq(importJobsTable.userId, safeUserId))
+    .orderBy(desc(importJobsTable.createdAt));
+
+  return rows.map((r) => {
+    const createdIds = JSON.parse(r.createdIdsJson || "{}") as {
+      workIds?: string[];
+      editionIds?: string[];
+      itemIds?: string[];
+      readingIds?: string[];
+      reviewIds?: string[];
+    };
+    return {
+      id: r.id,
+      userId: r.userId,
+      source: (r.source as ImportJob["source"]) || "template",
+      status: (r.status as ImportJob["status"]) || "done",
+      totalRows: r.totalRows,
+      importedRows: r.importedRows,
+      skippedDuplicates: r.skippedDuplicates,
+      failedRows: r.failedRows,
+      pendingReview: JSON.parse(
+        r.pendingReviewJson || "[]"
+      ) as ImportPendingItem[],
+      createdWorkIds: createdIds.workIds ?? [],
+      createdEditionIds: createdIds.editionIds ?? [],
+      createdItemIds: createdIds.itemIds ?? [],
+      createdReadingIds: createdIds.readingIds ?? [],
+      createdReviewIds: createdIds.reviewIds ?? [],
+      createdAt: r.createdAt,
+    };
+  });
+}
+
+export async function ormInsertImportJob(job: ImportJob): Promise<void> {
+  const db = getOrmDb();
+  await db.insert(importJobsTable).values({
+    id: job.id,
+    userId: assertNonEmptyUserId(job.userId),
+    source: job.source,
+    status: job.status,
+    totalRows: job.totalRows,
+    importedRows: job.importedRows,
+    skippedDuplicates: job.skippedDuplicates,
+    failedRows: job.failedRows,
+    pendingReviewJson: JSON.stringify(job.pendingReview),
+    createdIdsJson: JSON.stringify({
+      workIds: job.createdWorkIds,
+      editionIds: job.createdEditionIds,
+      itemIds: job.createdItemIds,
+      readingIds: job.createdReadingIds,
+      reviewIds: job.createdReviewIds,
+    }),
+    createdAt: job.createdAt,
+  });
+}
+
+export async function ormUpdateImportJobStatus(
+  jobId: string,
+  userId: string,
+  status: ImportJob["status"]
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .update(importJobsTable)
+    .set({ status })
+    .where(
+      and(
+        eq(importJobsTable.id, jobId),
+        eq(importJobsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
 }
 
 // ============================================================================
@@ -1013,6 +1327,7 @@ export async function ormLoadUserWorkspace(
       store: r.store ?? undefined,
       condition: (r.condition as LibraryItem["condition"]) ?? undefined,
       notes: r.notes ?? undefined,
+      importBatchId: r.importBatchId ?? undefined,
       createdAt: r.createdAt,
     };
   });
@@ -1049,6 +1364,17 @@ export async function ormLoadUserWorkspace(
 export function mapUserRowToProfile(
   row: typeof usersTable.$inferSelect
 ): UserProfile {
+  let preferredFormats: ShelfKind[] = ["physical", "digital", "audio"];
+  if (row.preferredFormatsJson) {
+    try {
+      const parsed = JSON.parse(row.preferredFormatsJson);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        preferredFormats = parsed as ShelfKind[];
+      }
+    } catch {
+      // mantém padrão
+    }
+  }
   return {
     id: row.id,
     email: row.email,
@@ -1059,12 +1385,15 @@ export function mapUserRowToProfile(
     theme: (row.theme as UserProfile["theme"]) || DEFAULT_THEME_ID,
     density: (row.density as UserProfile["density"]) || DEFAULT_DENSITY,
     motion: (row.motion as UserProfile["motion"]) || DEFAULT_MOTION,
+    fx: (row.fx as UserProfile["fx"]) || DEFAULT_FX,
     threeD: (row.threeD as UserProfile["threeD"]) || "auto",
     goalsCountRereads: Boolean(row.goalsCountRereads),
     maxSimultaneousReadings: row.maxSimultaneousReadings ?? 5,
     telemetryOptOut: Boolean(row.telemetryOptOut),
     onboardingCompleted: Boolean(row.onboardingCompleted),
-    preferredFormats: ["physical", "digital", "audio"],
+    onboardingGoal:
+      (row.onboardingGoal as UserProfile["onboardingGoal"]) ?? undefined,
+    preferredFormats,
     acceptedTermsVersion: row.acceptedTermsVersion || "1.0",
     acceptedTermsAt: row.acceptedTermsAt,
   };
@@ -1110,6 +1439,10 @@ export function mapSettingsRowToUserSettings(
       focusDefaultMode:
         (row.focusDefaultMode as UserSettings["focusDefaultMode"]) ||
         defaults.focusDefaultMode,
+      hapticsEnabled:
+        row.hapticsEnabled !== undefined && row.hapticsEnabled !== null
+          ? Boolean(row.hapticsEnabled)
+          : defaults.hapticsEnabled,
       onboardingGuide: row.onboardingGuideJson
         ? JSON.parse(row.onboardingGuideJson)
         : defaults.onboardingGuide,
@@ -1242,10 +1575,16 @@ export async function ormUpdateEdition(
       | "isbn13"
       | "isbn10"
       | "title"
+      | "subtitle"
       | "publisher"
       | "format"
       | "pages"
       | "durationSeconds"
+      | "publishedOn"
+      | "editionLabel"
+      | "heightMm"
+      | "widthMm"
+      | "thicknessMm"
       | "coverUrl"
       | "coverSource"
       | "coverLocked"
@@ -1268,6 +1607,9 @@ export async function ormUpdateEdition(
         ? { isbn10: partial.isbn10 ?? null }
         : {}),
       ...(partial.title !== undefined ? { title: partial.title } : {}),
+      ...(partial.subtitle !== undefined
+        ? { subtitle: partial.subtitle ?? null }
+        : {}),
       ...(partial.publisher !== undefined
         ? { publisher: partial.publisher ?? null }
         : {}),
@@ -1275,6 +1617,21 @@ export async function ormUpdateEdition(
       ...(partial.pages !== undefined ? { pages: partial.pages ?? null } : {}),
       ...(partial.durationSeconds !== undefined
         ? { durationSeconds: partial.durationSeconds ?? null }
+        : {}),
+      ...(partial.publishedOn !== undefined
+        ? { publishedOn: partial.publishedOn ?? null }
+        : {}),
+      ...(partial.editionLabel !== undefined
+        ? { editionLabel: partial.editionLabel ?? null }
+        : {}),
+      ...(partial.heightMm !== undefined
+        ? { heightMm: partial.heightMm ?? null }
+        : {}),
+      ...(partial.widthMm !== undefined
+        ? { widthMm: partial.widthMm ?? null }
+        : {}),
+      ...(partial.thicknessMm !== undefined
+        ? { thicknessMm: partial.thicknessMm ?? null }
         : {}),
       ...(partial.coverUrl !== undefined
         ? { coverUrl: partial.coverUrl ?? null }
@@ -1408,7 +1765,15 @@ export async function ormUpdateWishlistItem(
   partial: Partial<
     Pick<
       WishlistItem,
-      "editionId" | "priority" | "targetPrice" | "currency" | "notes" | "status"
+      | "editionId"
+      | "priority"
+      | "targetPrice"
+      | "currency"
+      | "whereToBuy"
+      | "notes"
+      | "status"
+      | "resolvedAt"
+      | "libraryItemId"
     >
   >
 ): Promise<void> {
@@ -1424,8 +1789,17 @@ export async function ormUpdateWishlistItem(
         ? { targetPrice: partial.targetPrice ?? null }
         : {}),
       ...(partial.currency !== undefined ? { currency: partial.currency } : {}),
+      ...(partial.whereToBuy !== undefined
+        ? { whereToBuy: partial.whereToBuy ?? null }
+        : {}),
       ...(partial.notes !== undefined ? { notes: partial.notes ?? null } : {}),
       ...(partial.status !== undefined ? { status: partial.status } : {}),
+      ...(partial.resolvedAt !== undefined
+        ? { resolvedAt: partial.resolvedAt ?? null }
+        : {}),
+      ...(partial.libraryItemId !== undefined
+        ? { libraryItemId: partial.libraryItemId ?? null }
+        : {}),
     })
     .where(
       and(
@@ -1613,11 +1987,17 @@ export async function ormGetBookDetailById(
       isbn13: r.isbn13 ?? undefined,
       isbn10: r.isbn10 ?? undefined,
       title: r.title,
+      subtitle: r.subtitle ?? undefined,
       publisher: r.publisher ?? undefined,
       language: r.language ?? "pt-BR",
       format: r.format as BookFormat,
       pages: r.pages ?? undefined,
       durationSeconds: r.durationSeconds ?? undefined,
+      publishedOn: r.publishedOn ?? undefined,
+      editionLabel: r.editionLabel ?? undefined,
+      heightMm: r.heightMm ?? undefined,
+      widthMm: r.widthMm ?? undefined,
+      thicknessMm: r.thicknessMm ?? undefined,
       coverUrl: ov?.coverUrl ?? r.coverUrl ?? undefined,
       coverSource:
         ov?.coverSource ?? (r.coverSource as Edition["coverSource"]) ?? null,
@@ -1626,7 +2006,7 @@ export async function ormGetBookDetailById(
       coverColor: ov?.spineColor ?? r.coverColor ?? undefined,
       coverAccentColor: ov?.spineAccent ?? r.coverAccentColor ?? undefined,
       contributors: JSON.parse(r.contributorsJson || "[]") as Contributor[],
-      source: "manual",
+      source: (r.source as Edition["source"]) ?? "manual",
       createdAt: r.createdAt,
     };
   });
@@ -1645,6 +2025,7 @@ export async function ormGetBookDetailById(
     store: r.store ?? undefined,
     condition: (r.condition as LibraryItem["condition"]) ?? undefined,
     notes: r.notes ?? undefined,
+    importBatchId: r.importBatchId ?? undefined,
     createdAt: r.createdAt,
     shelf: shelvesById.get(r.shelfId),
   }));
@@ -1654,6 +2035,7 @@ export async function ormGetBookDetailById(
     userId: r.userId,
     workId: r.workId,
     editionId: r.editionId ?? undefined,
+    libraryItemId: r.libraryItemId ?? undefined,
     format: r.format as BookFormat,
     status: r.status as ReadingStatus,
     startedOn: r.startedOn ?? undefined,
@@ -1661,8 +2043,13 @@ export async function ormGetBookDetailById(
     progressUnit: r.progressUnit as ProgressUnit,
     progressValue: r.progressValue,
     progressTotal: r.progressTotal ?? undefined,
+    dailyLogs: r.dailyLogsJson
+      ? (JSON.parse(r.dailyLogsJson) as Reading["dailyLogs"])
+      : undefined,
     countsForGoals: r.countsForGoals,
+    notes: r.notes ?? undefined,
     abandonReason: r.abandonReason ?? undefined,
+    importBatchId: r.importBatchId ?? undefined,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   }));
@@ -1677,6 +2064,7 @@ export async function ormGetBookDetailById(
         narrationRating: revRow.narrationRating ?? undefined,
         body: revRow.body ?? undefined,
         isPrivate: revRow.isPrivate,
+        importBatchId: revRow.importBatchId ?? undefined,
         updatedAt: revRow.updatedAt,
       }
     : undefined;
@@ -1691,8 +2079,11 @@ export async function ormGetBookDetailById(
         priority: activeWishRow.priority as WishlistItem["priority"],
         targetPrice: activeWishRow.targetPrice ?? undefined,
         currency: activeWishRow.currency,
+        whereToBuy: activeWishRow.whereToBuy ?? undefined,
         notes: activeWishRow.notes ?? undefined,
         status: activeWishRow.status as WishStatus,
+        resolvedAt: activeWishRow.resolvedAt ?? undefined,
+        libraryItemId: activeWishRow.libraryItemId ?? undefined,
         createdAt: activeWishRow.createdAt,
       }
     : undefined;
@@ -1720,7 +2111,7 @@ export function createUserRepository(rawUserId: string) {
     getUser: () => ormFindUserById(userId),
     updateUser: (partial: Parameters<typeof ormUpdateUser>[1]) =>
       ormUpdateUser(userId, partial),
-    deleteUser: () => ormDeleteUser(userId),
+    deleteUser: (accountHmac?: string) => ormDeleteUser(userId, accountHmac),
 
     createSession: (rawToken: string, ttlMs?: number) =>
       ormCreateSession(rawToken, userId, ttlMs),
@@ -1735,6 +2126,7 @@ export function createUserRepository(rawUserId: string) {
       workId: string,
       partial: Parameters<typeof ormUpdateWork>[2]
     ) => ormUpdateWork(workId, userId, partial),
+    deleteWork: (workId: string) => ormDeleteWork(workId, userId),
 
     getEditions: () => ormGetEditions(userId),
     insertEdition: (edition: Omit<Edition, "ownerId">) =>
@@ -1743,6 +2135,7 @@ export function createUserRepository(rawUserId: string) {
       editionId: string,
       partial: Parameters<typeof ormUpdateEdition>[2]
     ) => ormUpdateEdition(editionId, userId, partial),
+    deleteEdition: (editionId: string) => ormDeleteEdition(editionId, userId),
 
     getShelves: () => ormGetShelves(userId),
     insertShelves: (shelves: Array<Omit<Shelf, "userId">>) =>
@@ -1772,6 +2165,7 @@ export function createUserRepository(rawUserId: string) {
       ormInsertReading({ ...reading, userId }),
     updateReading: (readingId: string, data: Partial<Reading>) =>
       ormUpdateReading(readingId, userId, data),
+    deleteReading: (readingId: string) => ormDeleteReading(readingId, userId),
 
     getReviews: () => ormGetReviews(userId),
     upsertReview: (review: Omit<Review, "userId">) =>
@@ -1799,6 +2193,17 @@ export function createUserRepository(rawUserId: string) {
     upsertUserSettings: (
       settings: Omit<Parameters<typeof ormUpsertUserSettings>[0], "userId">
     ) => ormUpsertUserSettings({ ...settings, userId }),
+
+    getUndoSnapshot: () => ormGetUndoSnapshot(userId),
+    upsertUndoSnapshot: (snapshot: Omit<UndoSnapshotRecord, "userId">) =>
+      ormUpsertUndoSnapshot({ ...snapshot, userId }),
+    deleteUndoSnapshot: () => ormDeleteUndoSnapshot(userId),
+
+    getImportJobs: () => ormGetImportJobs(userId),
+    insertImportJob: (job: Omit<ImportJob, "userId">) =>
+      ormInsertImportJob({ ...job, userId }),
+    updateImportJobStatus: (jobId: string, status: ImportJob["status"]) =>
+      ormUpdateImportJobStatus(jobId, userId, status),
 
     getBookDetailById: (id: string) => ormGetBookDetailById(userId, id),
     loadWorkspace: () => ormLoadUserWorkspace(userId),
