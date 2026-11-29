@@ -465,7 +465,7 @@ export function AddBookFormClient({
             inputMode="numeric"
             value={isbnQuery}
             onChange={(e) => setIsbnQuery(e.target.value)}
-            placeholder="Ex.: 9788563560278 ou 978-65-5921-088-6"
+            placeholder="Ex.: 9788582850350 ou 978-65-80309-31-3"
             className="min-h-[44px] min-w-[220px] flex-1 rounded-[8px] border border-[var(--border-ui)] bg-[var(--bg-elevated)] px-3.5 text-sm text-[var(--text-primary)]"
           />
           <button
