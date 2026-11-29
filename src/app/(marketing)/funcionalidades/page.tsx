@@ -45,16 +45,16 @@ export default function FuncionalidadesPage() {
   ];
 
   return (
-    <div className="rf-light-section min-h-dvh bg-[#F4EFE6] text-[#222422] pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+    <div className="rf-light-section min-h-dvh bg-[var(--rf-surface-canvas)] text-[var(--rf-text-primary)] pt-24 pb-16 px-4 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl">
         <header className="mb-14 text-center">
-          <p className="rf-eyebrow font-sans text-xs sm:text-sm font-semibold uppercase tracking-[0.12em] text-[#722F3E] mb-2">
+          <p className="rf-eyebrow font-sans text-xs sm:text-sm font-semibold uppercase tracking-[0.12em] text-[var(--rf-text-accent-secondary)] mb-2">
             Leia. Acompanhe. Evolua.
           </p>
-          <h1 className="rf-title-h1 text-balance text-[#141514] tracking-tight">
+          <h1 className="rf-title-h1 text-balance text-[var(--rf-text-heading)] tracking-tight">
             Funcionalidades Feitas para Leitores
           </h1>
-          <p className="mt-4 rf-body-text max-w-2xl mx-auto text-[#222422]">
+          <p className="mt-4 rf-body-text max-w-2xl mx-auto text-[var(--rf-text-primary)]">
             Tudo o que você precisa para cultivar uma vida literária rica,
             organizada e livre de ruídos.
           </p>
@@ -66,16 +66,16 @@ export default function FuncionalidadesPage() {
             return (
               <div
                 key={feat.title}
-                className="rounded-xl border border-[#756C63]/50 bg-[#EDE6DC] p-6 sm:p-7 flex flex-col justify-between shadow-sm hover:border-[#722F3E] transition-colors"
+                className="rounded-xl border border-[var(--rf-border-default)] bg-[var(--rf-surface-subtle)] p-6 sm:p-7 flex flex-col justify-between shadow-sm hover:border-[var(--rf-border-secondary)] transition-colors"
               >
                 <div>
-                  <div className="inline-flex p-3 rounded-lg bg-[#722F3E]/12 text-[#722F3E] mb-4">
+                  <div className="inline-flex p-3 rounded-lg bg-[var(--rf-accent-secondary-subtle)] text-[var(--rf-text-accent-secondary)] mb-4">
                     <Icon className="w-6 h-6" aria-hidden="true" />
                   </div>
-                  <h2 className="rf-section-h3 text-xl font-serif text-balance text-[#141514] mb-2">
+                  <h2 className="rf-section-h3 text-xl font-serif text-balance text-[var(--rf-text-heading)] mb-2">
                     {feat.title}
                   </h2>
-                  <p className="text-sm sm:text-base text-[#222422] leading-relaxed">
+                  <p className="text-sm sm:text-base text-[var(--rf-text-primary)] leading-relaxed">
                     {feat.desc}
                   </p>
                 </div>
@@ -84,17 +84,17 @@ export default function FuncionalidadesPage() {
           })}
         </div>
 
-        <div className="mt-16 text-center rounded-2xl border border-[#756C63]/50 bg-[#EDE6DC] p-8 sm:p-12">
-          <h2 className="rf-subtitle-h2 text-2xl sm:text-3xl font-serif text-balance text-[#141514] mb-4">
+        <div className="mt-16 text-center rounded-2xl border border-[var(--rf-border-default)] bg-[var(--rf-surface-subtle)] p-8 sm:p-12">
+          <h2 className="rf-subtitle-h2 text-2xl sm:text-3xl font-serif text-balance text-[var(--rf-text-heading)] mb-4">
             Pronto para transformar sua experiência de leitura?
           </h2>
-          <p className="rf-body-text text-[#222422] max-w-xl mx-auto mb-8">
+          <p className="rf-body-text text-[var(--rf-text-primary)] max-w-xl mx-auto mb-8">
             Abra sua estante hoje mesmo e organize seus livros físicos, e-books
             e audiobooks no seu ritmo.
           </p>
           <Link
             href={localAuthEnabled ? "/criar-conta" : "/painel"}
-            className="inline-flex items-center justify-center rounded-full bg-[#C8A46E] px-8 py-3.5 font-sans text-base font-semibold text-[#141514] shadow-md hover:bg-[#DFBE88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2 transition-colors"
+            className="inline-flex items-center justify-center rounded-full bg-[var(--rf-accent-primary)] px-8 py-3.5 font-sans text-base font-semibold text-[var(--rf-accent-on-primary)] shadow-md hover:bg-[var(--rf-accent-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] focus-visible:ring-offset-2 transition-colors"
           >
             {localAuthEnabled
               ? "Começar a Organizar Minha Estante"

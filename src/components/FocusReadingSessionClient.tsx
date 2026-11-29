@@ -197,7 +197,7 @@ const FocusStopwatchDisplay = memo(function FocusStopwatchDisplay({
   return (
     <>
       {focusMode === "pomodoro" ? (
-        <p className="mt-2 font-sans text-xs font-medium text-[#5B4D44] tabular-nums">
+        <p className="mt-2 font-sans text-xs font-medium text-[var(--rf-text-secondary)] tabular-nums">
           {pomodoroDone
             ? "Ciclo Pomodoro de 25 minutos concluído!"
             : `Bloco focado de 25 minutos (${pomodoroProgressPercent}%)`}
@@ -238,11 +238,11 @@ const FocusStopwatchDisplay = memo(function FocusStopwatchDisplay({
         <div className="relative z-10 flex flex-col items-center">
           <div
             aria-live="off"
-            className="font-serif text-6xl font-bold tracking-tight tabular-nums [font-variant-numeric:lining-nums_tabular-nums] text-[#1C1815] sm:text-7xl"
+            className="font-serif text-6xl font-bold tracking-tight tabular-nums [font-variant-numeric:lining-nums_tabular-nums] text-[var(--rf-text-heading)] sm:text-7xl"
           >
             {formatTimer(displayedTimerSeconds)}
           </div>
-          <span className="mt-2 font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-[#722F3E]">
+          <span className="mt-2 font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--rf-text-accent-secondary)]">
             {isRunning
               ? "Em leitura"
               : pomodoroDone
@@ -263,10 +263,10 @@ const FocusStopwatchDisplay = memo(function FocusStopwatchDisplay({
         aria-valuenow={Math.round(ringProgressRatio * 100)}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="mx-auto mb-6 h-1 w-full max-w-xs overflow-hidden rounded-full bg-[#8C7A63]/20"
+        className="mx-auto mb-6 h-1 w-full max-w-xs overflow-hidden rounded-full bg-[var(--rf-border-subtle)]"
       >
         <div
-          className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#C4A77D] to-[#D4AF37] transition-transform duration-500"
+          className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[var(--rf-accent-primary)] to-[var(--rf-accent-primary-hover)] transition-transform duration-500"
           style={{ transform: `scaleX(${ringProgressRatio})` }}
         />
       </div>
@@ -292,7 +292,7 @@ const FocusElapsedText = memo(function FocusElapsedText({
     focusMode,
   });
   return (
-    <strong className="font-semibold text-[#1C1815]">
+    <strong className="font-semibold text-[var(--rf-text-heading)]">
       {formatTimer(live)}
     </strong>
   );
@@ -803,24 +803,24 @@ export function FocusReadingSessionClient({
   return (
     <div className="space-y-6">
       {/* Cabeçalho editorial da tela com marcador de seção */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#8C7A63]/22 pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--rf-border-default)] pb-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
             <span className="rf-section-marker">04 · Canto de Foco</span>
             <Link
               href="/leitura"
-              className="inline-flex min-h-[44px] lg:min-h-0 items-center gap-1.5 rounded-sm font-sans text-xs font-semibold text-[#722F3E] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4A77D]"
+              className="inline-flex min-h-[44px] lg:min-h-0 items-center gap-1.5 rounded-sm font-sans text-xs font-semibold text-[var(--rf-text-accent-secondary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Voltar para Leitura
             </Link>
           </div>
-          <h1 className="rf-title-h1 text-2xl sm:text-3xl text-[#2C221E] dark:text-[#F4EFE6]">
+          <h1 className="rf-title-h1 text-2xl sm:text-3xl text-[var(--rf-text-primary)] dark:text-[var(--rf-accent-on-secondary)]">
             Sessão de Leitura
           </h1>
         </div>
 
-        <p className="font-serif text-xs italic text-[#5B4D44] sm:text-sm">
+        <p className="font-serif text-xs italic text-[var(--rf-text-secondary)] sm:text-sm">
           Sem distrações, sem pressa. Apenas você e as páginas.
         </p>
       </header>
@@ -830,14 +830,14 @@ export function FocusReadingSessionClient({
         {/* CENTRO (6 cols desktop · order-first no mobile): HIERARQUIA ABSOLUTA NO CRONÔMETRO */}
         <section
           aria-label="Cronômetro de leitura"
-          className="order-first rounded-2xl border border-[#C4A77D]/30 bg-[#FAF7F1] p-6 text-center shadow-[0_8px_32px_-16px_rgba(44,34,30,0.14)] sm:p-8 lg:order-2 lg:col-span-6"
+          className="order-first rounded-2xl border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-card-solid)] p-6 text-center shadow-[var(--rf-shadow-md)] sm:p-8 lg:order-2 lg:col-span-6"
         >
           {/* Seletor de Modo (Livre / Pomodoro / Meta 50 págs) */}
           <div className="flex flex-col items-center gap-2.5">
             <div
               role="group"
               aria-label="Atalhos rápidos de modo de leitura"
-              className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-[#8C7A63]/22 bg-[#EFE9DD] p-1"
+              className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-[var(--rf-border-default)] bg-[var(--rf-surface-subtle)] p-1"
             >
               {(
                 [
@@ -858,10 +858,10 @@ export function FocusReadingSessionClient({
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleSelectMode(item.id)}
-                    className={`inline-flex min-h-[44px] lg:min-h-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 font-sans text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4A77D] ${
+                    className={`inline-flex min-h-[44px] lg:min-h-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 font-sans text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] ${
                       active
-                        ? "bg-[#722F3E] text-[#F5F2EB] shadow-xs"
-                        : "text-[#2C221E] hover:bg-[#E4DCCD]"
+                        ? "bg-[var(--rf-accent-secondary)] text-[var(--rf-accent-on-secondary)] shadow-xs"
+                        : "text-[var(--rf-text-primary)] hover:bg-[var(--rf-surface-desk)]"
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -872,7 +872,7 @@ export function FocusReadingSessionClient({
             </div>
 
             {focusMode === "target_50" ? (
-              <p className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#722F3E] tabular-nums">
+              <p className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[var(--rf-text-accent-secondary)] tabular-nums">
                 <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   Objetivo desta sessão: {SESSION_TARGET_PAGES} páginas
@@ -896,7 +896,7 @@ export function FocusReadingSessionClient({
             <button
               type="button"
               onClick={handleTogglePlayPause}
-              className="inline-flex min-h-[48px] min-w-[144px] items-center justify-center gap-2 rounded-full bg-[#C8A46E] px-6 font-sans text-sm sm:text-base font-semibold text-[#141514] shadow-md hover:bg-[#DFBE88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] transition-all active:scale-[0.99]"
+              className="inline-flex min-h-[48px] min-w-[144px] items-center justify-center gap-2 rounded-full bg-[var(--rf-accent-primary)] px-6 font-sans text-sm sm:text-base font-semibold text-[var(--rf-accent-on-primary)] shadow-md hover:bg-[var(--rf-accent-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] transition-all active:scale-[0.99]"
             >
               {isRunning ? (
                 <>
@@ -914,7 +914,7 @@ export function FocusReadingSessionClient({
               type="button"
               onClick={handleStopSession}
               disabled={!isRunning && !hasStarted && accumulatedSeconds === 0}
-              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border border-[#722F3E]/35 bg-[#722F3E] px-5 font-sans text-sm font-semibold text-[#F4EFE6] hover:bg-[#5E2431] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] disabled:opacity-45 disabled:cursor-not-allowed transition-all active:scale-[0.99]"
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border border-[var(--rf-border-secondary)] bg-[var(--rf-accent-secondary)] px-5 font-sans text-sm font-semibold text-[var(--rf-accent-on-secondary)] hover:bg-[var(--rf-accent-secondary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] disabled:opacity-45 disabled:cursor-not-allowed transition-all active:scale-[0.99]"
             >
               <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
               <span>Encerrar Sessão</span>
@@ -923,7 +923,7 @@ export function FocusReadingSessionClient({
             <button
               type="button"
               onClick={handleResetSession}
-              className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-[#8C7A63]/30 bg-[#F4EFE6] px-5 font-sans text-sm font-medium text-[#2C221E] hover:border-[#C4A77D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] transition-all active:scale-[0.99]"
+              className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] px-5 font-sans text-sm font-medium text-[var(--rf-text-primary)] hover:border-[var(--rf-border-accent-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] transition-all active:scale-[0.99]"
             >
               <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" /> Zerar
             </button>
@@ -933,16 +933,16 @@ export function FocusReadingSessionClient({
           {selectedBook && showQuickRegister ? (
             <div
               aria-label="Registro imediato da sessão encerrada"
-              className="mx-auto mt-7 max-w-lg rounded-2xl border border-[#C8A46E]/45 bg-[#141514] p-5 text-center text-[#F4EFE6] shadow-lg sm:p-6"
+              className="mx-auto mt-7 max-w-lg rounded-2xl border border-[var(--rf-border-accent)] bg-[var(--rf-surface-contrast)] p-5 text-center text-[var(--rf-accent-on-secondary)] shadow-lg sm:p-6"
             >
-              <p className="font-sans text-[11px] font-bold tracking-[0.16em] uppercase text-[#DFBE88]">
+              <p className="font-sans text-[11px] font-bold tracking-[0.16em] uppercase text-[var(--rf-accent-primary-hover)]">
                 Registrar avanço da sessão
               </p>
 
               <div
                 role="group"
                 aria-label="Modo de entrada de páginas"
-                className="mx-auto mt-3 inline-flex rounded-full border border-[#C8A46E]/30 bg-[#222422] p-1"
+                className="mx-auto mt-3 inline-flex rounded-full border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] p-1"
               >
                 <button
                   type="button"
@@ -953,8 +953,8 @@ export function FocusReadingSessionClient({
                   }}
                   className={`min-h-[44px] lg:min-h-0 rounded-full px-3 py-1 font-sans text-[11px] font-semibold transition-colors ${
                     quickRegisterMode === "delta"
-                      ? "bg-[#C8A46E] text-[#141514]"
-                      : "text-[#DFBE88] hover:text-[#F4EFE6]"
+                      ? "bg-[var(--rf-accent-primary)] text-[var(--rf-accent-on-primary)]"
+                      : "text-[var(--rf-accent-primary-hover)] hover:text-[var(--rf-text-on-contrast)]"
                   }`}
                 >
                   Páginas lidas nesta sessão
@@ -968,8 +968,8 @@ export function FocusReadingSessionClient({
                   }}
                   className={`min-h-[44px] lg:min-h-0 rounded-full px-3 py-1 font-sans text-[11px] font-semibold transition-colors ${
                     quickRegisterMode === "current_page"
-                      ? "bg-[#C8A46E] text-[#141514]"
-                      : "text-[#DFBE88] hover:text-[#F4EFE6]"
+                      ? "bg-[var(--rf-accent-primary)] text-[var(--rf-accent-on-primary)]"
+                      : "text-[var(--rf-accent-primary-hover)] hover:text-[var(--rf-text-on-contrast)]"
                   }`}
                 >
                   Página atual onde parou
@@ -978,7 +978,7 @@ export function FocusReadingSessionClient({
 
               <label
                 htmlFor="focus-session-pages"
-                className="mt-4 block font-serif text-xl font-bold text-[#F4EFE6]"
+                className="mt-4 block font-serif text-xl font-bold text-[var(--rf-accent-on-secondary)]"
               >
                 {progressInputLabel}
               </label>
@@ -1005,14 +1005,14 @@ export function FocusReadingSessionClient({
                     if (saveSuccess) setSaveSuccess(false);
                     if (saveError) setSaveError(null);
                   }}
-                  className="min-h-[44px] w-36 rounded-lg border border-[#C8A46E]/40 bg-[#F4EFE6] px-3 py-2 text-center font-sans text-base font-bold tabular-nums [font-variant-numeric:lining-nums_tabular-nums] text-[#141514] focus:border-[#C8A46E] focus:outline-none focus:ring-2 focus:ring-[#C8A46E]"
+                  className="min-h-[44px] w-36 rounded-lg border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-canvas)] px-3 py-2 text-center font-sans text-base font-bold tabular-nums [font-variant-numeric:lining-nums_tabular-nums] text-[var(--rf-text-heading)] focus:border-[var(--rf-border-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--rf-focus-ring-color)]"
                 />
 
                 <button
                   type="button"
                   disabled={isSaving || pagesReadThisSession <= 0}
                   onClick={handleSaveProgress}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#C8A46E] px-5 font-sans text-sm font-bold text-[#141514] hover:bg-[#DFBE88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DFBE88] disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[var(--rf-accent-primary)] px-5 font-sans text-sm font-bold text-[var(--rf-accent-on-primary)] hover:bg-[var(--rf-accent-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                 >
                   {isSaving ? (
                     "Salvando..."
@@ -1034,7 +1034,7 @@ export function FocusReadingSessionClient({
                     onClick={() =>
                       setRawSessionInput(String(SESSION_TARGET_PAGES))
                     }
-                    className="inline-flex min-h-[40px] items-center rounded-full border border-[#C8A46E]/35 bg-[#222422] px-3 font-sans text-xs font-semibold text-[#DFBE88] hover:border-[#C8A46E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
+                    className="inline-flex min-h-[40px] items-center rounded-full border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] px-3 font-sans text-xs font-semibold text-[var(--rf-accent-primary-hover)] hover:border-[var(--rf-border-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
                   >
                     Usar meta ({SESSION_TARGET_PAGES} págs)
                   </button>
@@ -1043,7 +1043,7 @@ export function FocusReadingSessionClient({
 
               {quickRegisterMode === "current_page" &&
               numericInput > previousBookValue ? (
-                <p className="mt-2 font-sans text-xs text-[#E3DBD0] tabular-nums">
+                <p className="mt-2 font-sans text-xs text-[var(--rf-text-on-contrast-muted)] tabular-nums">
                   Diferença calculada: +{pagesReadThisSession} nesta sessão
                 </p>
               ) : null}
@@ -1051,7 +1051,7 @@ export function FocusReadingSessionClient({
               {saveError ? (
                 <p
                   role="alert"
-                  className="mt-3 inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#F28B82]"
+                  className="mt-3 inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[var(--rf-status-error)]"
                 >
                   <AlertCircle
                     className="h-3.5 w-3.5 shrink-0"
@@ -1064,23 +1064,23 @@ export function FocusReadingSessionClient({
               <div
                 role="status"
                 aria-live="polite"
-                className="mt-5 rounded-xl border border-[#C8A46E]/25 bg-[#222422] px-4 py-3 text-center"
+                className="mt-5 rounded-xl border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] px-4 py-3 text-center"
               >
-                <p className="inline-flex items-center justify-center gap-1.5 font-sans text-xs sm:text-sm font-semibold tabular-nums [font-variant-numeric:lining-nums_tabular-nums] text-[#DFBE88]">
+                <p className="inline-flex items-center justify-center gap-1.5 font-sans text-xs sm:text-sm font-semibold tabular-nums [font-variant-numeric:lining-nums_tabular-nums] text-[var(--rf-accent-primary-hover)]">
                   <Sparkles
-                    className="h-4 w-4 shrink-0 text-[#C8A46E]"
+                    className="h-4 w-4 shrink-0 text-[var(--rf-accent-primary)]"
                     aria-hidden="true"
                   />
                   <span>{sessionSummaryText}</span>
                 </p>
                 {selectedBook.progressTotal ? (
-                  <p className="mt-1 font-sans text-[11px] tabular-nums [font-variant-numeric:lining-nums_tabular-nums] text-[#E3DBD0]">
+                  <p className="mt-1 font-sans text-[11px] tabular-nums [font-variant-numeric:lining-nums_tabular-nums] text-[var(--rf-text-on-contrast-muted)]">
                     {saveSuccess
                       ? `Progresso atualizado para ${selectedBook.progressValue} / ${selectedBook.progressTotal} (${selectedBook.progressPercent}%)${savedNotesIncluded ? " · Anotações salvas no histórico da obra." : ""}`
                       : `Progresso atual: ${selectedBook.progressValue} / ${selectedBook.progressTotal} (${selectedBook.progressPercent}%)`}
                   </p>
                 ) : saveSuccess && savedNotesIncluded ? (
-                  <p className="mt-1 font-sans text-[11px] text-[#E3DBD0]">
+                  <p className="mt-1 font-sans text-[11px] text-[var(--rf-text-on-contrast-muted)]">
                     Anotações salvas no histórico da obra.
                   </p>
                 ) : null}
@@ -1092,13 +1092,13 @@ export function FocusReadingSessionClient({
         {/* LATERAL ESQUERDA (3 cols desktop · order-2 mobile): LIVRO EM LEITURA + PROGRESSO */}
         <aside
           aria-label="Livro em foco e progresso"
-          className="order-2 rounded-2xl border border-[#8C7A63]/18 bg-[#FAF7F1] p-5 shadow-[0_4px_24px_-12px_rgba(44,34,30,0.08)] lg:order-1 lg:col-span-3"
+          className="order-2 rounded-2xl border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] p-5 shadow-[var(--rf-shadow-md)] lg:order-1 lg:col-span-3"
         >
-          <div className="border-b border-[#8C7A63]/22 pb-3">
-            <p className="font-sans text-[10px] font-bold uppercase tracking-[0.18em] text-[#722F3E]">
+          <div className="border-b border-[var(--rf-border-default)] pb-3">
+            <p className="font-sans text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--rf-text-accent-secondary)]">
               Livro em Foco
             </p>
-            <h2 className="mt-0.5 font-serif text-base font-semibold text-[#2C221E]">
+            <h2 className="mt-0.5 font-serif text-base font-semibold text-[var(--rf-text-primary)]">
               Obra da Sessão
             </h2>
           </div>
@@ -1108,7 +1108,7 @@ export function FocusReadingSessionClient({
               <div>
                 <label
                   htmlFor="book-select"
-                  className="mb-1.5 block font-sans text-[11px] font-medium text-[#5B4D44]"
+                  className="mb-1.5 block font-sans text-[11px] font-medium text-[var(--rf-text-secondary)]"
                 >
                   Trocar obra
                 </label>
@@ -1120,7 +1120,7 @@ export function FocusReadingSessionClient({
                     setRawSessionInput("");
                     setSaveSuccess(false);
                   }}
-                  className="min-h-[44px] w-full rounded-lg border border-[#8C7A63]/28 bg-[#F4EFE6] px-3 py-2 font-sans text-xs font-medium text-[#1C1815] focus:border-[#C4A77D] focus:outline-none focus:ring-2 focus:ring-[#C4A77D]"
+                  className="min-h-[44px] w-full rounded-lg border border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] px-3 py-2 font-sans text-xs font-medium text-[var(--rf-text-heading)] focus:border-[var(--rf-border-accent-soft)] focus:outline-none focus:ring-2 focus:ring-[var(--rf-focus-ring-color)]"
                 >
                   {booksState.map((b) => (
                     <option key={b.readingId} value={b.readingId}>
@@ -1131,7 +1131,7 @@ export function FocusReadingSessionClient({
               </div>
 
               {selectedBook ? (
-                <div className="space-y-3 border-t border-[#8C7A63]/22 pt-3.5">
+                <div className="space-y-3 border-t border-[var(--rf-border-default)] pt-3.5">
                   <div className="flex items-start gap-3">
                     <BookCover
                       title={selectedBook.title}
@@ -1146,24 +1146,24 @@ export function FocusReadingSessionClient({
                       className="shrink-0"
                     />
                     <div className="min-w-0">
-                      <p className="font-serif text-base font-bold leading-snug text-[#1C1815]">
+                      <p className="font-serif text-base font-bold leading-snug text-[var(--rf-text-heading)]">
                         {selectedBook.title}
                       </p>
-                      <p className="mt-0.5 font-sans text-xs text-[#5B4D44]">
+                      <p className="mt-0.5 font-sans text-xs text-[var(--rf-text-secondary)]">
                         {selectedBook.author}
                       </p>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="flex items-baseline justify-between font-sans text-[11px] tabular-nums text-[#5B4D44]">
+                    <div className="flex items-baseline justify-between font-sans text-[11px] tabular-nums text-[var(--rf-text-secondary)]">
                       <span>
                         {selectedBook.progressValue}
                         {selectedBook.progressTotal
                           ? ` / ${selectedBook.progressTotal}`
                           : ""}
                       </span>
-                      <span className="font-semibold text-[#722F3E]">
+                      <span className="font-semibold text-[var(--rf-text-accent-secondary)]">
                         {selectedBook.progressPercent}%
                       </span>
                     </div>
@@ -1182,15 +1182,15 @@ export function FocusReadingSessionClient({
           ) : (
             <div className="mt-4 text-center">
               <BookOpen
-                className="mx-auto mb-2 h-6 w-6 text-[#C4A77D]"
+                className="mx-auto mb-2 h-6 w-6 text-[var(--rf-accent-primary)]"
                 aria-hidden="true"
               />
-              <p className="font-sans text-xs text-[#5B4D44]">
+              <p className="font-sans text-xs text-[var(--rf-text-secondary)]">
                 Nenhum livro marcado como &ldquo;Lendo agora&rdquo;.
               </p>
               <Link
                 href="/estantes"
-                className="mt-2 inline-flex font-sans text-xs font-semibold text-[#722F3E] hover:underline"
+                className="mt-2 inline-flex font-sans text-xs font-semibold text-[var(--rf-text-accent-secondary)] hover:underline"
               >
                 Escolher na estante →
               </Link>
@@ -1201,13 +1201,13 @@ export function FocusReadingSessionClient({
         {/* LATERAL DIREITA (3 cols desktop · order-3 mobile): AMBIENTE, RESUMO E ANOTAÇÕES RÁPIDAS */}
         <aside
           aria-label="Ambiente e anotações rápidas da sessão"
-          className="order-3 space-y-4 rounded-2xl border border-[#8C7A63]/18 bg-[#FAF7F1] p-5 shadow-[0_4px_24px_-12px_rgba(44,34,30,0.08)] lg:order-3 lg:col-span-3"
+          className="order-3 space-y-4 rounded-2xl border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] p-5 shadow-[var(--rf-shadow-md)] lg:order-3 lg:col-span-3"
         >
-          <div className="border-b border-[#8C7A63]/22 pb-3">
-            <p className="font-sans text-[10px] font-bold uppercase tracking-[0.18em] text-[#7A5230]">
+          <div className="border-b border-[var(--rf-border-default)] pb-3">
+            <p className="font-sans text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--rf-text-accent-secondary)]">
               Ambiente &amp; Notas
             </p>
-            <h2 className="mt-0.5 font-serif text-base font-semibold text-[#2C221E]">
+            <h2 className="mt-0.5 font-serif text-base font-semibold text-[var(--rf-text-primary)]">
               Apoio de Leitura
             </h2>
           </div>
@@ -1218,25 +1218,25 @@ export function FocusReadingSessionClient({
             aria-expanded={ambientSheetOpen}
             aria-controls="foco-mixer-sheet"
             onClick={() => setAmbientSheetOpen(true)}
-            className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border border-[#C4A77D]/45 bg-[#F4EFE6] px-3.5 py-2.5 text-left transition-colors hover:border-[#C4A77D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4A77D] lg:hidden"
+            className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-canvas)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--rf-border-accent-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] lg:hidden"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <Volume2
-                className="h-4 w-4 shrink-0 text-[#722F3E]"
+                className="h-4 w-4 shrink-0 text-[var(--rf-text-accent-secondary)]"
                 aria-hidden="true"
               />
               <span className="min-w-0">
-                <span className="block font-sans text-xs font-semibold text-[#1C1815]">
+                <span className="block font-sans text-xs font-semibold text-[var(--rf-text-heading)]">
                   Sons ambiente
                 </span>
-                <span className="block truncate font-sans text-[11px] text-[#5B4D44]">
+                <span className="block truncate font-sans text-[11px] text-[var(--rf-text-secondary)]">
                   {activeAmbientCount > 0
                     ? `${activeAmbientCount} camada(s) em reprodução · Abrir mixer`
                     : "Presets, chuva, lareira e timer · Abrir mixer"}
                 </span>
               </span>
             </span>
-            <span className="shrink-0 rounded-full border border-[#8C7A63]/30 bg-[#FAF7F1] px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-[#722F3E]">
+            <span className="shrink-0 rounded-full border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-[var(--rf-text-accent-secondary)]">
               {activeAmbientCount}/3
             </span>
           </button>
@@ -1256,24 +1256,24 @@ export function FocusReadingSessionClient({
             aria-label={ambientSheetOpen ? "Mixer de sons ambiente" : undefined}
             className={
               ambientSheetOpen
-                ? "!m-0 fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-[var(--rf-border-default)] bg-[#FAF7F1] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl lg:static lg:z-auto lg:block lg:max-h-none lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+                ? "!m-0 fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl lg:static lg:z-auto lg:block lg:max-h-none lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
                 : "hidden lg:block"
             }
           >
-            <div className="mb-3 flex flex-col gap-2 border-b border-[#8C7A63]/22 pb-2.5 lg:hidden">
+            <div className="mb-3 flex flex-col gap-2 border-b border-[var(--rf-border-default)] pb-2.5 lg:hidden">
               <div
-                className="mx-auto h-1.5 w-10 rounded-full bg-[#8C7A63]/35"
+                className="mx-auto h-1.5 w-10 rounded-full bg-[var(--rf-border-subtle)]"
                 aria-hidden="true"
               />
               <div className="flex items-center justify-between gap-2">
-                <span className="font-serif text-base font-semibold text-[#2C221E]">
+                <span className="font-serif text-base font-semibold text-[var(--rf-text-primary)]">
                   Mixer de sons ambiente
                 </span>
                 <button
                   type="button"
                   onClick={() => setAmbientSheetOpen(false)}
                   aria-label="Fechar mixer de sons ambiente"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#8C7A63]/30 bg-[#F4EFE6] text-[#1C1815] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4A77D]"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] text-[var(--rf-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1288,11 +1288,11 @@ export function FocusReadingSessionClient({
             />
           </div>
 
-          <div className="border-t border-[#8C7A63]/22 pt-3.5">
-            <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-[#5B4D44]">
+          <div className="border-t border-[var(--rf-border-default)] pt-3.5">
+            <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-[var(--rf-text-secondary)]">
               Resumo da sessão
             </p>
-            <p className="mt-1 font-sans text-xs tabular-nums text-[#5B4D44]">
+            <p className="mt-1 font-sans text-xs tabular-nums text-[var(--rf-text-secondary)]">
               Tempo decorrido:{" "}
               <FocusElapsedText
                 accumulatedSeconds={accumulatedSeconds}
@@ -1301,15 +1301,15 @@ export function FocusReadingSessionClient({
                 focusMode={focusMode}
               />
             </p>
-            <p className="mt-0.5 font-sans text-[11px] text-[#7A6A5E]">
+            <p className="mt-0.5 font-sans text-[11px] text-[var(--rf-text-tertiary)]">
               Pause ou encerre para registrar páginas e calcular o ritmo.
             </p>
           </div>
 
-          <div className="border-t border-[#8C7A63]/22 pt-3.5">
+          <div className="border-t border-[var(--rf-border-default)] pt-3.5">
             <label
               htmlFor="focus-quick-notes"
-              className="mb-1.5 block font-sans text-[11px] font-semibold uppercase tracking-wider text-[#5B4D44]"
+              className="mb-1.5 block font-sans text-[11px] font-semibold uppercase tracking-wider text-[var(--rf-text-secondary)]"
             >
               Anotações rápidas
             </label>
@@ -1319,7 +1319,7 @@ export function FocusReadingSessionClient({
               value={sessionNotes}
               onChange={(e) => setSessionNotes(e.target.value)}
               placeholder="Trechos marcantes, páginas para reler ou impressões desta sessão..."
-              className="w-full resize-none rounded-xl border border-[#8C7A63]/22 bg-[#F4EFE6]/75 p-2.5 font-sans text-xs leading-relaxed text-[#2C221E] placeholder:text-[#7A6A5E]/75 focus:border-[#C4A77D] focus:outline-none"
+              className="w-full resize-none rounded-xl border border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] p-2.5 font-sans text-xs leading-relaxed text-[var(--rf-text-primary)] placeholder:text-[var(--rf-text-tertiary)] focus:border-[var(--rf-border-accent-soft)] focus:outline-none"
             />
           </div>
         </aside>

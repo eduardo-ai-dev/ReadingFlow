@@ -35,30 +35,30 @@ export default function SobrePage() {
   ];
 
   return (
-    <div className="rf-light-section min-h-dvh bg-[#F4EFE6] text-[#222422] pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+    <div className="rf-light-section min-h-dvh bg-[var(--rf-surface-canvas)] text-[var(--rf-text-primary)] pt-24 pb-16 px-4 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-3xl">
         <header className="mb-12 text-center sm:text-left">
-          <p className="rf-eyebrow font-sans text-xs sm:text-sm font-semibold uppercase tracking-[0.12em] text-[#722F3E] mb-2">
+          <p className="rf-eyebrow font-sans text-xs sm:text-sm font-semibold uppercase tracking-[0.12em] text-[var(--rf-text-accent-secondary)] mb-2">
             Leia. Acompanhe. Evolua.
           </p>
-          <h1 className="rf-title-h1 text-balance text-[#141514] tracking-tight">
+          <h1 className="rf-title-h1 text-balance text-[var(--rf-text-heading)] tracking-tight">
             Sobre o ReadingFlow
           </h1>
-          <div className="mt-4 h-0.5 w-24 bg-[#722F3E]" />
+          <div className="mt-4 h-0.5 w-24 bg-[var(--rf-accent-secondary)]" />
         </header>
 
-        <article className="space-y-8 rf-body-text text-[#222422] leading-relaxed">
+        <article className="space-y-8 rf-body-text text-[var(--rf-text-primary)] leading-relaxed">
           <section className="space-y-4">
-            <h2 className="rf-subtitle-h2 text-2xl font-serif text-balance text-[#141514]">
+            <h2 className="rf-subtitle-h2 text-2xl font-serif text-balance text-[var(--rf-text-heading)]">
               O refúgio silencioso do leitor contemporâneo
             </h2>
-            <p className="text-[#222422]">
+            <p className="text-[var(--rf-text-primary)]">
               O ReadingFlow nasceu de uma inquietação: a leitura profunda exige
               concentração, mas as ferramentas modernas de catalogação
               transformaram o ato íntimo de ler em uma corrida de métricas
               públicas e vaidade em redes sociais.
             </p>
-            <p className="text-[#222422]">
+            <p className="text-[var(--rf-text-primary)]">
               Nossa missão é resgatar o encanto das bibliotecas clássicas
               particulares — estantes de madeira nobre, couro desgastado,
               iluminação quente e o silêncio necessário para a reflexão —
@@ -67,34 +67,34 @@ export default function SobrePage() {
             </p>
           </section>
 
-          <section className="space-y-4 rounded-xl border border-[#756C63]/50 bg-[#EDE6DC] p-6 sm:p-8">
-            <h3 className="rf-section-h3 text-xl font-serif text-balance text-[#141514]">
+          <section className="space-y-4 rounded-xl border border-[var(--rf-border-default)] bg-[var(--rf-surface-subtle)] p-6 sm:p-8">
+            <h3 className="rf-section-h3 text-xl font-serif text-balance text-[var(--rf-text-heading)]">
               Princípios Fundamentais
             </h3>
-            <ul className="space-y-3 list-disc list-inside marker:text-[#722F3E] text-[#222422]">
+            <ul className="space-y-3 list-disc list-inside marker:text-[var(--rf-text-accent-secondary)] text-[var(--rf-text-primary)]">
               <li>
-                <strong className="text-[#141514]">
+                <strong className="text-[var(--rf-text-heading)]">
                   Privacidade Integral:
                 </strong>{" "}
                 Seus livros, notas e reflexões são só seus. Não há feed social,
                 seguidores nem algoritmos de retenção.
               </li>
               <li>
-                <strong className="text-[#141514]">
+                <strong className="text-[var(--rf-text-heading)]">
                   Todos os seus formatos:
                 </strong>{" "}
                 Livros físicos com catalogação por código de barras, e-books em
                 porcentagem e audiobooks com minutagem exata.
               </li>
               <li>
-                <strong className="text-[#141514]">
+                <strong className="text-[var(--rf-text-heading)]">
                   Estética Editorial Imersiva:
                 </strong>{" "}
                 Tipografia Playfair Display, paleta acolhedora inspirada em
                 madeiras nobres e estantes 3D opcionais.
               </li>
               <li>
-                <strong className="text-[#141514]">
+                <strong className="text-[var(--rf-text-heading)]">
                   Portabilidade Sem Bloqueios:
                 </strong>{" "}
                 Exporte todo o seu acervo em JSON ou CSV neutralizado a qualquer
@@ -106,14 +106,14 @@ export default function SobrePage() {
           {/* Faixa Editorial de Compromissos de Privacidade */}
           <section
             aria-labelledby="compromissos-privacidade-heading"
-            className="rounded-xl border border-[#2C221E]/25 bg-[#FAF6F0] p-6 sm:p-8 shadow-xs"
+            className="rounded-xl border border-[var(--rf-border-default)] bg-[var(--rf-surface-elevated)] p-6 sm:p-8 shadow-xs"
           >
-            <p className="rf-eyebrow font-sans text-xs font-semibold uppercase tracking-[0.12em] text-[#722F3E] mb-1">
+            <p className="rf-eyebrow font-sans text-xs font-semibold uppercase tracking-[0.12em] text-[var(--rf-text-accent-secondary)] mb-1">
               Compromisso Inegociável
             </p>
             <h2
               id="compromissos-privacidade-heading"
-              className="font-serif text-2xl font-semibold text-balance text-[#141514]"
+              className="font-serif text-2xl font-semibold text-balance text-[var(--rf-text-heading)]"
             >
               Soberania e Privacidade do Seu Acervo
             </h2>
@@ -123,18 +123,18 @@ export default function SobrePage() {
                 return (
                   <div
                     key={item.title}
-                    className="rounded-lg border border-[#2C221E]/15 bg-[#F4EFE6] p-4"
+                    className="rounded-lg border border-[var(--rf-border-subtle)] bg-[var(--rf-surface-canvas)] p-4"
                   >
                     <div className="flex items-center gap-2">
                       <Icon
-                        className="h-4 w-4 shrink-0 text-[#722F3E]"
+                        className="h-4 w-4 shrink-0 text-[var(--rf-text-accent-secondary)]"
                         aria-hidden="true"
                       />
-                      <h3 className="font-sans text-sm font-semibold text-balance text-[#141514]">
+                      <h3 className="font-sans text-sm font-semibold text-balance text-[var(--rf-text-heading)]">
                         {item.title}
                       </h3>
                     </div>
-                    <p className="mt-1.5 font-sans text-xs leading-relaxed text-[#222422]">
+                    <p className="mt-1.5 font-sans text-xs leading-relaxed text-[var(--rf-text-primary)]">
                       {item.desc}
                     </p>
                   </div>
@@ -151,7 +151,7 @@ export default function SobrePage() {
                   ? "Criar Minha Biblioteca Grátis"
                   : "Abrir Minha Biblioteca"
               }
-              className="w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-[#C8A46E] px-8 py-3.5 font-sans text-base font-semibold text-[#141514] shadow-md hover:bg-[#DFBE88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2 transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-[var(--rf-accent-primary)] px-8 py-3.5 font-sans text-base font-semibold text-[var(--rf-accent-on-primary)] shadow-md hover:bg-[var(--rf-accent-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] focus-visible:ring-offset-2 transition-colors"
             >
               {localAuthEnabled
                 ? "Criar Minha Biblioteca Grátis"
@@ -160,7 +160,7 @@ export default function SobrePage() {
             <Link
               href="/funcionalidades"
               aria-label="Explorar Funcionalidades"
-              className="w-full sm:w-auto inline-flex items-center justify-center rounded-full border border-[#2C221E] px-8 py-3.5 font-sans text-base font-semibold text-[#141514] hover:bg-[#2C221E] hover:text-[#F4EFE6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2 transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center rounded-full border border-[var(--rf-border-default)] px-8 py-3.5 font-sans text-base font-semibold text-[var(--rf-text-heading)] hover:bg-[var(--rf-surface-contrast)] hover:text-[var(--rf-text-on-contrast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] focus-visible:ring-offset-2 transition-colors"
             >
               Explorar Funcionalidades ➔
             </Link>

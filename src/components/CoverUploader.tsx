@@ -92,7 +92,7 @@ export function CoverUploader({
         {busy ? (
           <span
             role="status"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 rounded-[6px] bg-[#141514]/70 px-2 text-center text-[11px] font-semibold text-[#F4EFE6]"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 rounded-[6px] bg-[var(--rf-surface-overlay)] px-2 text-center text-[11px] font-semibold text-[var(--rf-accent-on-secondary)]"
           >
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             {processing ? "Processando..." : "Buscando capa..."}

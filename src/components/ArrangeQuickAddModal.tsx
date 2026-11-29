@@ -23,14 +23,29 @@ export interface ArrangeQuickAddModalProps {
 }
 
 const SPINE_COLOR_CHOICES = [
-  { hex: "#141514", label: "Ébano" },
-  { hex: "#2D4F3E", label: "Verde Musgo" },
-  { hex: "#722F3E", label: "Bordô" },
-  { hex: "#A63D2F", label: "Terracota" },
-  { hex: "#C8A46E", label: "Camel" },
-  { hex: "#2B5B84", label: "Azul Noturno" },
-  { hex: "#6D442B", label: "Nogueira" },
-  { hex: "#F5F2EB", label: "Pergaminho" },
+  { hex: "#141514", label: "Ébano" } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#2D4F3E",
+    label: "Verde Musgo",
+  } /* theme-exempt: cor física de lombada */,
+  { hex: "#722F3E", label: "Bordô" } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#A63D2F",
+    label: "Terracota",
+  } /* theme-exempt: cor física de lombada */,
+  { hex: "#C8A46E", label: "Camel" } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#2B5B84",
+    label: "Azul Noturno",
+  } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#6D442B",
+    label: "Nogueira",
+  } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#F5F2EB",
+    label: "Pergaminho",
+  } /* theme-exempt: cor física de lombada */,
 ];
 
 export function ArrangeQuickAddModal({

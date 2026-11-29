@@ -39,13 +39,13 @@ function RecoverPasswordPageContent() {
   const [isPending, startTransition] = useTransition();
 
   return (
-    <div className="rf-stagger-1 rounded-[14px] border border-[#2C221E]/15 bg-[#FAF6F0] p-6 text-[#141514] shadow-[0_20px_50px_rgba(44,34,30,0.08)] sm:p-8">
+    <div className="rf-stagger-1 rounded-[14px] border border-[var(--rf-border-subtle)] bg-[var(--rf-surface-elevated)] p-6 text-[var(--rf-text-heading)] shadow-[var(--rf-shadow-lg)] sm:p-8">
       <ExLibrisEmblem />
 
-      <h1 className="font-serif text-2xl font-semibold text-[#141514]">
+      <h1 className="font-serif text-2xl font-semibold text-[var(--rf-text-heading)]">
         Recuperar senha
       </h1>
-      <p className="mt-1 text-sm text-[#2C221E]/85">
+      <p className="mt-1 text-sm text-[var(--rf-text-primary)]">
         {step === "request"
           ? "Informe seu e-mail cadastrado para receber um código único de verificação."
           : step === "confirm"
@@ -56,10 +56,10 @@ function RecoverPasswordPageContent() {
       {step === "done" ? (
         <div
           role="status"
-          className="mt-5 flex items-start gap-2.5 rounded-[10px] border border-[#3B523E]/40 bg-[#3B523E]/10 p-4 font-sans text-sm text-[#141514]"
+          className="mt-5 flex items-start gap-2.5 rounded-[10px] border border-[var(--rf-status-success)] bg-[var(--rf-status-success-bg)] p-4 font-sans text-sm text-[var(--rf-text-heading)]"
         >
           <CheckCircle2
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#3B523E]"
+            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-status-success)]"
             aria-hidden="true"
           />
           <span>
@@ -108,13 +108,13 @@ function RecoverPasswordPageContent() {
           <div>
             <label
               htmlFor="recover-email"
-              className="block font-sans text-sm font-medium text-[#141514]"
+              className="block font-sans text-sm font-medium text-[var(--rf-text-heading)]"
             >
               E-mail cadastrado
             </label>
             <div className="rf-input-group group relative mt-1.5">
               <Mail
-                className="rf-input-icon pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2C221E]/55 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-focus-within:text-[#C8A46E]"
+                className="rf-input-icon pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--rf-text-primary)] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-focus-within:text-[var(--rf-text-accent-secondary)]"
                 aria-hidden="true"
               />
               <input
@@ -135,10 +135,10 @@ function RecoverPasswordPageContent() {
                   if (formError) setFormError(null);
                 }}
                 placeholder="voce@exemplo.com"
-                className={`h-11 w-full rounded-[8px] border bg-[#F4EFE6]/70 pl-10 pr-3.5 font-sans text-sm text-[#141514] placeholder:text-[#2C221E]/45 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus:bg-[#FAF6F0] focus:outline-none focus:ring-4 ${
+                className={`h-11 w-full rounded-[8px] border bg-[var(--rf-surface-canvas)] pl-10 pr-3.5 font-sans text-sm text-[var(--rf-text-heading)] placeholder:text-[var(--rf-text-tertiary)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus:bg-[var(--rf-surface-elevated)] focus:outline-none focus:ring-4 ${
                   emailError
-                    ? "border-[#9E2A2B] focus:border-[#9E2A2B] focus:ring-[#9E2A2B]/15"
-                    : "border-[#2C221E]/25 focus:border-[#C8A46E] focus:ring-[#C8A46E]/15"
+                    ? "border-[var(--rf-status-error)] focus:border-[var(--rf-status-error)] focus:ring-[var(--rf-status-error)]"
+                    : "border-[var(--rf-border-default)] focus:border-[var(--rf-border-accent)] focus:ring-[var(--rf-focus-ring-color)]"
                 }`}
               />
             </div>
@@ -147,7 +147,7 @@ function RecoverPasswordPageContent() {
                 <p
                   id="recover-email-error"
                   role="alert"
-                  className="flex items-center gap-1 font-sans text-xs font-medium text-[#9E2A2B]"
+                  className="flex items-center gap-1 font-sans text-xs font-medium text-[var(--rf-status-error)]"
                 >
                   <AlertCircle
                     className="h-3.5 w-3.5 shrink-0"
@@ -163,7 +163,7 @@ function RecoverPasswordPageContent() {
             {formError ? (
               <p
                 role="alert"
-                className="flex items-center gap-1.5 font-sans text-xs font-medium text-[#9E2A2B]"
+                className="flex items-center gap-1.5 font-sans text-xs font-medium text-[var(--rf-status-error)]"
               >
                 <AlertCircle
                   className="h-3.5 w-3.5 shrink-0"
@@ -177,12 +177,12 @@ function RecoverPasswordPageContent() {
           <button
             type="submit"
             disabled={isPending}
-            className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#C8A46E]/30 bg-[#722F3E] px-4 font-sans text-sm font-semibold tracking-[0.01em] text-[#F4EFE6] shadow-[0_10px_24px_-8px_rgba(114,47,62,0.45)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:bg-[#5E2532] hover:shadow-[0_12px_26px_-6px_rgba(114,47,62,0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8A46E] active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
+            className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[var(--rf-border-accent-soft)] bg-[var(--rf-accent-secondary)] px-4 font-sans text-sm font-semibold tracking-[0.01em] text-[var(--rf-accent-on-secondary)] shadow-[var(--rf-shadow-md)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:bg-[var(--rf-accent-secondary-hover)] hover:shadow-[var(--rf-shadow-md)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-focus-ring-color)] active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
           >
             {isPending ? (
               <>
                 <Loader2
-                  className="h-4 w-4 shrink-0 animate-spin text-[#C8A46E]"
+                  className="h-4 w-4 shrink-0 animate-spin text-[var(--rf-accent-primary)]"
                   aria-hidden="true"
                 />
                 <span>Enviando código...</span>
@@ -243,10 +243,10 @@ function RecoverPasswordPageContent() {
           {requestNotice ? (
             <div
               role="status"
-              className="mb-3 flex items-start gap-2 rounded-[10px] border border-[#3B523E]/35 bg-[#3B523E]/10 p-3 font-sans text-xs text-[#141514]"
+              className="mb-3 flex items-start gap-2 rounded-[10px] border border-[var(--rf-status-success)] bg-[var(--rf-status-success-bg)] p-3 font-sans text-xs text-[var(--rf-text-heading)]"
             >
               <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#3B523E]"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-status-success)]"
                 aria-hidden="true"
               />
               <span>{requestNotice}</span>
@@ -256,13 +256,13 @@ function RecoverPasswordPageContent() {
           <div>
             <label
               htmlFor="recover-token"
-              className="block font-sans text-sm font-medium text-[#141514]"
+              className="block font-sans text-sm font-medium text-[var(--rf-text-heading)]"
             >
               Código de verificação
             </label>
             <div className="rf-input-group group relative mt-1.5">
               <KeyRound
-                className="rf-input-icon pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2C221E]/55 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-focus-within:text-[#C8A46E]"
+                className="rf-input-icon pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--rf-text-primary)] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-focus-within:text-[var(--rf-text-accent-secondary)]"
                 aria-hidden="true"
               />
               <input
@@ -282,10 +282,10 @@ function RecoverPasswordPageContent() {
                   if (formError) setFormError(null);
                 }}
                 placeholder="Cole o código recebido por e-mail"
-                className={`h-11 w-full rounded-[8px] border bg-[#F4EFE6]/70 pl-10 pr-3.5 font-mono text-xs text-[#141514] placeholder:font-sans placeholder:text-sm placeholder:text-[#2C221E]/45 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus:bg-[#FAF6F0] focus:outline-none focus:ring-4 ${
+                className={`h-11 w-full rounded-[8px] border bg-[var(--rf-surface-canvas)] pl-10 pr-3.5 font-mono text-xs text-[var(--rf-text-heading)] placeholder:font-sans placeholder:text-sm placeholder:text-[var(--rf-text-tertiary)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus:bg-[var(--rf-surface-elevated)] focus:outline-none focus:ring-4 ${
                   tokenError
-                    ? "border-[#9E2A2B] focus:border-[#9E2A2B] focus:ring-[#9E2A2B]/15"
-                    : "border-[#2C221E]/25 focus:border-[#C8A46E] focus:ring-[#C8A46E]/15"
+                    ? "border-[var(--rf-status-error)] focus:border-[var(--rf-status-error)] focus:ring-[var(--rf-status-error)]"
+                    : "border-[var(--rf-border-default)] focus:border-[var(--rf-border-accent)] focus:ring-[var(--rf-focus-ring-color)]"
                 }`}
               />
             </div>
@@ -294,7 +294,7 @@ function RecoverPasswordPageContent() {
                 <p
                   id="recover-token-error"
                   role="alert"
-                  className="flex items-center gap-1 font-sans text-xs font-medium text-[#9E2A2B]"
+                  className="flex items-center gap-1 font-sans text-xs font-medium text-[var(--rf-status-error)]"
                 >
                   <AlertCircle
                     className="h-3.5 w-3.5 shrink-0"
@@ -309,7 +309,7 @@ function RecoverPasswordPageContent() {
           <div>
             <label
               htmlFor="recover-password"
-              className="block font-sans text-sm font-medium text-[#141514]"
+              className="block font-sans text-sm font-medium text-[var(--rf-text-heading)]"
             >
               Nova senha
             </label>
@@ -332,10 +332,10 @@ function RecoverPasswordPageContent() {
                   if (formError) setFormError(null);
                 }}
                 placeholder="••••••••"
-                className={`h-11 w-full rounded-[8px] border bg-[#F4EFE6]/70 pl-3.5 pr-10 font-sans text-sm text-[#141514] placeholder:text-[#2C221E]/45 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus:bg-[#FAF6F0] focus:outline-none focus:ring-4 ${
+                className={`h-11 w-full rounded-[8px] border bg-[var(--rf-surface-canvas)] pl-3.5 pr-10 font-sans text-sm text-[var(--rf-text-heading)] placeholder:text-[var(--rf-text-tertiary)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus:bg-[var(--rf-surface-elevated)] focus:outline-none focus:ring-4 ${
                   passwordError
-                    ? "border-[#9E2A2B] focus:border-[#9E2A2B] focus:ring-[#9E2A2B]/15"
-                    : "border-[#2C221E]/25 focus:border-[#C8A46E] focus:ring-[#C8A46E]/15"
+                    ? "border-[var(--rf-status-error)] focus:border-[var(--rf-status-error)] focus:ring-[var(--rf-status-error)]"
+                    : "border-[var(--rf-border-default)] focus:border-[var(--rf-border-accent)] focus:ring-[var(--rf-focus-ring-color)]"
                 }`}
               />
               <button
@@ -347,7 +347,7 @@ function RecoverPasswordPageContent() {
                     : "Mostrar caracteres digitados"
                 }
                 aria-pressed={showPassword}
-                className="rf-icon-btn absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[6px] text-[#2C221E]/65 transition-colors duration-200 group-focus-within:text-[#C8A46E] hover:bg-[#2C221E]/8 hover:text-[#141514] focus-visible:outline-2 focus-visible:outline-[#C8A46E]"
+                className="rf-icon-btn absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[6px] text-[var(--rf-text-primary)] transition-colors duration-200 group-focus-within:text-[var(--rf-text-accent-secondary)] hover:bg-[var(--rf-surface-subtle)] hover:text-[var(--rf-text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--rf-focus-ring-color)]"
               >
                 {showPassword ? (
                   <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -364,7 +364,7 @@ function RecoverPasswordPageContent() {
                 <p
                   id="recover-password-error"
                   role="alert"
-                  className="flex items-center gap-1 font-sans text-xs font-medium text-[#9E2A2B]"
+                  className="flex items-center gap-1 font-sans text-xs font-medium text-[var(--rf-status-error)]"
                 >
                   <AlertCircle
                     className="h-3.5 w-3.5 shrink-0"
@@ -380,7 +380,7 @@ function RecoverPasswordPageContent() {
             {formError ? (
               <p
                 role="alert"
-                className="flex items-center gap-1.5 font-sans text-xs font-medium text-[#9E2A2B]"
+                className="flex items-center gap-1.5 font-sans text-xs font-medium text-[var(--rf-status-error)]"
               >
                 <AlertCircle
                   className="h-3.5 w-3.5 shrink-0"
@@ -394,12 +394,12 @@ function RecoverPasswordPageContent() {
           <button
             type="submit"
             disabled={isPending}
-            className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#C8A46E]/30 bg-[#722F3E] px-4 font-sans text-sm font-semibold tracking-[0.01em] text-[#F4EFE6] shadow-[0_10px_24px_-8px_rgba(114,47,62,0.45)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:bg-[#5E2532] hover:shadow-[0_12px_26px_-6px_rgba(114,47,62,0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8A46E] active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
+            className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[var(--rf-border-accent-soft)] bg-[var(--rf-accent-secondary)] px-4 font-sans text-sm font-semibold tracking-[0.01em] text-[var(--rf-accent-on-secondary)] shadow-[var(--rf-shadow-md)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:bg-[var(--rf-accent-secondary-hover)] hover:shadow-[var(--rf-shadow-md)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-focus-ring-color)] active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
           >
             {isPending ? (
               <>
                 <Loader2
-                  className="h-4 w-4 shrink-0 animate-spin text-[#C8A46E]"
+                  className="h-4 w-4 shrink-0 animate-spin text-[var(--rf-accent-primary)]"
                   aria-hidden="true"
                 />
                 <span>Redefinindo senha...</span>
@@ -418,17 +418,17 @@ function RecoverPasswordPageContent() {
               setTokenError(null);
               setFormError(null);
             }}
-            className="w-full cursor-pointer pt-1 text-center font-sans text-xs font-semibold text-[#722F3E] hover:underline"
+            className="w-full cursor-pointer pt-1 text-center font-sans text-xs font-semibold text-[var(--rf-text-accent-secondary)] hover:underline"
           >
             Solicitar novo código para outro e-mail
           </button>
         </form>
       )}
 
-      <p className="mt-6 border-t border-[#2C221E]/12 pt-4 text-center font-sans text-xs text-[#2C221E]/85">
+      <p className="mt-6 border-t border-[var(--rf-border-subtle)] pt-4 text-center font-sans text-xs text-[var(--rf-text-primary)]">
         <Link
           href={signInHref}
-          className="font-semibold text-[#722F3E] underline underline-offset-2 transition-colors hover:text-[#141514]"
+          className="font-semibold text-[var(--rf-text-accent-secondary)] underline underline-offset-2 transition-colors hover:text-[var(--rf-text-heading)]"
         >
           ← Voltar para o login
         </Link>

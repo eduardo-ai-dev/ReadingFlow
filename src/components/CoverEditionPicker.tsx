@@ -576,7 +576,7 @@ export function CoverEditionPicker({
   const isBusy = isLoading || isUploading || isImportingUrl || isSaving;
 
   return (
-    <div className="space-y-4 rounded-[12px] border border-[#8C7A63]/35 bg-[#FAF7F1] p-4 shadow-xs">
+    <div className="space-y-4 rounded-[12px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] p-4 shadow-xs">
       {/* Cabeçalho + Pré-visualização atual */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <div className="flex flex-col items-center gap-1.5 sm:items-start">
@@ -592,8 +592,11 @@ export function CoverEditionPicker({
           />
           {selectedCoverUrl ? (
             <div className="flex flex-col items-center gap-1 sm:items-start">
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#C8A46E]/55 bg-[#F4EFE6] px-2 py-0.5 text-[10px] font-semibold text-[#5C4321]">
-                <Check className="h-3 w-3 text-[#2D6A4F]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--rf-border-accent)] bg-[var(--rf-surface-canvas)] px-2 py-0.5 text-[10px] font-semibold text-[var(--rf-status-warning)]">
+                <Check
+                  className="h-3 w-3 text-[var(--rf-status-success)]"
+                  aria-hidden="true"
+                />
                 {selectedCoverSource
                   ? SOURCE_LABELS[selectedCoverSource]
                   : "Capa ativa"}
@@ -604,7 +607,7 @@ export function CoverEditionPicker({
                   type="button"
                   disabled={isBusy}
                   onClick={onRestoreAutomatic}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#722F3E] underline-offset-2 hover:underline disabled:opacity-50 lg:min-h-0"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--rf-text-accent-secondary)] underline-offset-2 hover:underline disabled:opacity-50 lg:min-h-0"
                 >
                   <RefreshCw className="h-3 w-3" aria-hidden="true" />
                   Restaurar automática
@@ -612,7 +615,7 @@ export function CoverEditionPicker({
               ) : null}
             </div>
           ) : (
-            <span className="text-[11px] font-medium text-[#5A5045]">
+            <span className="text-[11px] font-medium text-[var(--rf-text-secondary)]">
               Fallback editorial ativo
             </span>
           )}
@@ -621,10 +624,10 @@ export function CoverEditionPicker({
         <div className="min-w-0 flex-1 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[11px] font-bold tracking-[0.14em] text-[#722F3E] uppercase">
+              <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--rf-text-accent-secondary)] uppercase">
                 Seletor de edição · Capas oficiais
               </p>
-              <h3 className="font-serif text-base font-semibold text-[#1A1614]">
+              <h3 className="font-serif text-base font-semibold text-[var(--rf-text-heading)]">
                 Escolha a capa correta da sua edição
               </h3>
             </div>
@@ -632,7 +635,7 @@ export function CoverEditionPicker({
             {isCoverDebugEnabled() && devBadgeText ? (
               <span
                 data-testid="cover-picker-dev-badge"
-                className="rounded border border-[#C8A46E]/50 bg-[#141514] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#DFBE88]"
+                className="rounded border border-[var(--rf-border-accent)] bg-[var(--rf-surface-contrast)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--rf-accent-primary-hover)]"
               >
                 dev: {devBadgeText}
               </span>
@@ -643,12 +646,12 @@ export function CoverEditionPicker({
           <div
             role="search"
             aria-label="Editar termos de busca de capa"
-            className="grid gap-2.5 rounded-[10px] border border-[#8C7A63]/28 bg-[#F4EFE6]/85 p-3 sm:grid-cols-12"
+            className="grid gap-2.5 rounded-[10px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] p-3 sm:grid-cols-12"
           >
             <div className="sm:col-span-5">
               <label
                 htmlFor={titleInputId}
-                className="block text-[11px] font-semibold tracking-wider text-[#3E352E] uppercase"
+                className="block text-[11px] font-semibold tracking-wider text-[var(--rf-text-primary)] uppercase"
               >
                 Título
               </label>
@@ -664,14 +667,14 @@ export function CoverEditionPicker({
                   }
                 }}
                 placeholder="Ex.: As 48 Leis do Poder"
-                className="mt-1 min-h-[44px] w-full rounded-[6px] border border-[#8C7A63]/45 bg-[#FAF7F1] px-2.5 text-[13px] text-[#1A1614] focus:border-[#722F3E] focus:outline-none lg:min-h-[36px]"
+                className="mt-1 min-h-[44px] w-full rounded-[6px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] px-2.5 text-[13px] text-[var(--rf-text-heading)] focus:border-[var(--rf-border-secondary)] focus:outline-none lg:min-h-[36px]"
               />
             </div>
 
             <div className="sm:col-span-4">
               <label
                 htmlFor={authorInputId}
-                className="block text-[11px] font-semibold tracking-wider text-[#3E352E] uppercase"
+                className="block text-[11px] font-semibold tracking-wider text-[var(--rf-text-primary)] uppercase"
               >
                 Autor
               </label>
@@ -687,14 +690,14 @@ export function CoverEditionPicker({
                   }
                 }}
                 placeholder="Ex.: Robert Greene"
-                className="mt-1 min-h-[44px] w-full rounded-[6px] border border-[#8C7A63]/45 bg-[#FAF7F1] px-2.5 text-[13px] text-[#1A1614] focus:border-[#722F3E] focus:outline-none lg:min-h-[36px]"
+                className="mt-1 min-h-[44px] w-full rounded-[6px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] px-2.5 text-[13px] text-[var(--rf-text-heading)] focus:border-[var(--rf-border-secondary)] focus:outline-none lg:min-h-[36px]"
               />
             </div>
 
             <div className="sm:col-span-3">
               <label
                 htmlFor={isbnInputId}
-                className="block text-[11px] font-semibold tracking-wider text-[#3E352E] uppercase"
+                className="block text-[11px] font-semibold tracking-wider text-[var(--rf-text-primary)] uppercase"
               >
                 ISBN
               </label>
@@ -711,12 +714,12 @@ export function CoverEditionPicker({
                   }
                 }}
                 placeholder="Opcional"
-                className="mt-1 min-h-[44px] w-full rounded-[6px] border border-[#8C7A63]/45 bg-[#FAF7F1] px-2.5 text-[13px] text-[#1A1614] focus:border-[#722F3E] focus:outline-none lg:min-h-[36px]"
+                className="mt-1 min-h-[44px] w-full rounded-[6px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] px-2.5 text-[13px] text-[var(--rf-text-heading)] focus:border-[var(--rf-border-secondary)] focus:outline-none lg:min-h-[36px]"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 sm:col-span-12">
-              <p className="text-[11px] text-[#5A5045]">
+              <p className="text-[11px] text-[var(--rf-text-secondary)]">
                 Edite o título (ou tente o título original), sobrenome do autor
                 ou ISBN e clique em <strong>Buscar edições</strong>.
               </p>
@@ -724,7 +727,7 @@ export function CoverEditionPicker({
                 type="button"
                 disabled={isLoading}
                 onClick={() => void runSearch({ bypassCache: true })}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[#722F3E] bg-[#722F3E] px-3.5 text-xs font-semibold text-[#FAF7F1] transition-colors hover:bg-[#5B2330] disabled:opacity-50 lg:min-h-[36px]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[var(--rf-border-secondary)] bg-[var(--rf-accent-secondary)] px-3.5 text-xs font-semibold text-[var(--rf-accent-on-secondary)] transition-colors hover:bg-[var(--rf-accent-secondary-hover)] disabled:opacity-50 lg:min-h-[36px]"
               >
                 {isLoading ? (
                   <Loader2
@@ -743,11 +746,11 @@ export function CoverEditionPicker({
           {apiUnavailable ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#B45309]/45 bg-[#FEF3C7] px-3 py-2 text-xs font-medium text-[#78350F]"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--rf-status-warning)] bg-[var(--rf-status-warning-bg)] px-3 py-2 text-xs font-medium text-[var(--rf-status-warning)]"
             >
               <div className="flex items-center gap-2">
                 <AlertTriangle
-                  className="h-4 w-4 shrink-0 text-[#B45309]"
+                  className="h-4 w-4 shrink-0 text-[var(--rf-status-warning)]"
                   aria-hidden="true"
                 />
                 <span>{notice || "Serviço indisponível, tentar de novo."}</span>
@@ -767,7 +770,7 @@ export function CoverEditionPicker({
                     attemptNumber: nextRetry,
                   });
                 }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border border-[#78350F]/40 bg-[#FAF7F1] px-2.5 py-1 text-[11px] font-semibold text-[#78350F] hover:bg-[#FDE68A] disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[30px]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border border-[var(--rf-status-warning)] bg-[var(--rf-surface-card-solid)] px-2.5 py-1 text-[11px] font-semibold text-[var(--rf-status-warning)] hover:bg-[var(--rf-status-warning-bg)] disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[30px]"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
                 Tentar de novo
@@ -776,7 +779,7 @@ export function CoverEditionPicker({
           ) : notice ? (
             <p
               role="status"
-              className="rounded-[8px] border border-[#C8A46E]/55 bg-[#F4EFE6] px-3 py-2 text-xs font-medium text-[#5C4321]"
+              className="rounded-[8px] border border-[var(--rf-border-accent)] bg-[var(--rf-surface-canvas)] px-3 py-2 text-xs font-medium text-[var(--rf-status-warning)]"
             >
               {notice}
             </p>
@@ -784,7 +787,7 @@ export function CoverEditionPicker({
 
           {/* Grade de até 8 candidatas (incluindo baixa pontuação com "Correspondência incerta") */}
           {isLoading ? (
-            <div className="flex items-center gap-2 py-4 text-xs text-[#5A5045]">
+            <div className="flex items-center gap-2 py-4 text-xs text-[var(--rf-text-secondary)]">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               Consultando BrasilAPI, Google Books, Open Library e Hardcover...
             </div>
@@ -808,10 +811,10 @@ export function CoverEditionPicker({
                         prev === cand.id ? null : cand.id
                       )
                     }
-                    className={`group relative flex flex-col items-center rounded-[10px] border p-2 text-left transition-all focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:outline-none ${
+                    className={`group relative flex flex-col items-center rounded-[10px] border p-2 text-left transition-all focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] focus-visible:outline-none ${
                       isPicked
-                        ? "border-[#722F3E] bg-[#F3ECE0] ring-2 ring-[#722F3E]/30"
-                        : "border-[#8C7A63]/30 bg-[#FAF7F1] hover:border-[#8C7A63]"
+                        ? "border-[var(--rf-border-secondary)] bg-[var(--rf-surface-subtle)] ring-2 ring-[var(--rf-border-secondary)]"
+                        : "border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] hover:border-[var(--rf-border-strong)]"
                     }`}
                   >
                     <BookCover
@@ -825,30 +828,30 @@ export function CoverEditionPicker({
                     />
                     <div className="mt-2 w-full min-w-0">
                       <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="truncate rounded bg-[#141514]/8 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#4A4139] uppercase">
+                        <span className="truncate rounded bg-[var(--rf-surface-overlay)] px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[var(--rf-text-secondary)] uppercase">
                           {SOURCE_LABELS[cand.source]}
                         </span>
                         {isPicked ? (
                           <Check
-                            className="h-3.5 w-3.5 shrink-0 text-[#722F3E]"
+                            className="h-3.5 w-3.5 shrink-0 text-[var(--rf-text-accent-secondary)]"
                             aria-hidden="true"
                           />
                         ) : null}
                       </div>
 
                       {isUncertain ? (
-                        <span className="mt-1 inline-block rounded border border-[#B45309]/40 bg-[#FEF3C7] px-1.5 py-0.5 text-[9px] font-semibold text-[#92400E]">
+                        <span className="mt-1 inline-block rounded border border-[var(--rf-status-warning)] bg-[var(--rf-status-warning-bg)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--rf-status-warning)]">
                           Correspondência incerta
                         </span>
                       ) : null}
 
                       <p
                         title={cand.title}
-                        className="mt-1 truncate text-[11px] font-semibold text-[#1A1614]"
+                        className="mt-1 truncate text-[11px] font-semibold text-[var(--rf-text-heading)]"
                       >
                         {cand.title}
                       </p>
-                      <p className="truncate text-[10px] text-[#5A5045]">
+                      <p className="truncate text-[10px] text-[var(--rf-text-secondary)]">
                         {cand.authors[0] ??
                           ([cand.publisher, cand.publishedYear]
                             .filter(Boolean)
@@ -861,7 +864,7 @@ export function CoverEditionPicker({
               })}
             </div>
           ) : hasSearchedOnce && !apiUnavailable ? (
-            <p className="rounded-[8px] border border-dashed border-[#8C7A63]/40 bg-[#F4EFE6]/70 px-3 py-2.5 text-xs text-[#4A4139]">
+            <p className="rounded-[8px] border border-dashed border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] px-3 py-2.5 text-xs text-[var(--rf-text-secondary)]">
               Nenhuma capa oficial encontrada com estes termos. Ajuste o título
               ou autor acima e clique em <strong>Buscar edições</strong>, cole o
               link direto da imagem ou envie um arquivo do seu dispositivo.
@@ -870,10 +873,10 @@ export function CoverEditionPicker({
 
           {/* Painel expansível: "Colar link da imagem" (SSRF-safe + sharp no servidor) */}
           {showPasteLink ? (
-            <div className="space-y-2 rounded-[10px] border border-[#C8A46E]/60 bg-[#F4EFE6] p-3">
+            <div className="space-y-2 rounded-[10px] border border-[var(--rf-border-accent)] bg-[var(--rf-surface-canvas)] p-3">
               <label
                 htmlFor={pasteUrlInputId}
-                className="block text-xs font-semibold text-[#1A1614]"
+                className="block text-xs font-semibold text-[var(--rf-text-heading)]"
               >
                 Colar link HTTPS direto da imagem da capa (JPEG, PNG ou WebP,
                 máx. 5 MB)
@@ -894,14 +897,14 @@ export function CoverEditionPicker({
                     }
                   }}
                   placeholder="https://exemplo.com/capa-do-livro.jpg"
-                  className="min-h-[44px] flex-1 rounded-[8px] border border-[#8C7A63]/50 bg-[#FAF7F1] px-3 text-xs text-[#1A1614] focus:border-[#722F3E] focus:outline-none lg:min-h-[38px]"
+                  className="min-h-[44px] flex-1 rounded-[8px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] px-3 text-xs text-[var(--rf-text-heading)] focus:border-[var(--rf-border-secondary)] focus:outline-none lg:min-h-[38px]"
                 />
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={isImportingUrl || !pastedImageUrl.trim()}
                     onClick={() => void handleImportFromUrl()}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] bg-[#722F3E] px-3.5 text-xs font-semibold text-[#FAF7F1] transition-colors hover:bg-[#5B2330] disabled:opacity-50 lg:min-h-[38px]"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] bg-[var(--rf-accent-secondary)] px-3.5 text-xs font-semibold text-[var(--rf-accent-on-secondary)] transition-colors hover:bg-[var(--rf-accent-secondary-hover)] disabled:opacity-50 lg:min-h-[38px]"
                   >
                     {isImportingUrl ? (
                       <Loader2
@@ -920,20 +923,20 @@ export function CoverEditionPicker({
                       setShowPasteLink(false);
                       setPasteUrlError(null);
                     }}
-                    className="min-h-[44px] rounded-[8px] border border-[#8C7A63]/40 bg-[#FAF7F1] px-3 text-xs font-semibold text-[#4A4139] hover:bg-[#EFE9DD] lg:min-h-[38px]"
+                    className="min-h-[44px] rounded-[8px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-card-solid)] px-3 text-xs font-semibold text-[var(--rf-text-secondary)] hover:bg-[var(--rf-surface-subtle)] lg:min-h-[38px]"
                   >
                     Cancelar
                   </button>
                 </div>
               </div>
-              <p className="text-[11px] text-[#5A5045]">
+              <p className="text-[11px] text-[var(--rf-text-secondary)]">
                 O servidor baixa a imagem via HTTPS com verificação de segurança
                 (SSRF), valida o arquivo e salva no seu acervo.
               </p>
               {pasteUrlError ? (
                 <p
                   role="alert"
-                  className="text-xs font-semibold text-[#9E2A2B]"
+                  className="text-xs font-semibold text-[var(--rf-status-error)]"
                 >
                   {pasteUrlError}
                 </p>
@@ -955,7 +958,7 @@ export function CoverEditionPicker({
                   pageCount: selectedCandidate.pageCount ?? resolvedPageCount,
                 });
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] bg-[#722F3E] px-3.5 text-xs font-semibold text-[#FAF7F1] shadow-xs transition-colors hover:bg-[#5B2330] disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-[38px]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] bg-[var(--rf-accent-secondary)] px-3.5 text-xs font-semibold text-[var(--rf-accent-on-secondary)] shadow-xs transition-colors hover:bg-[var(--rf-accent-secondary-hover)] disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-[38px]"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               {isSaving ? "Salvando..." : confirmLabel}
@@ -968,7 +971,7 @@ export function CoverEditionPicker({
                 setShowPasteLink((prev) => !prev);
                 setPasteUrlError(null);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[#8C7A63]/45 bg-[#F4EFE6] px-3 text-xs font-semibold text-[#2A241F] transition-colors hover:border-[#722F3E] hover:bg-[#EFE9DD] disabled:opacity-50 lg:min-h-[38px]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] px-3 text-xs font-semibold text-[var(--rf-text-primary)] transition-colors hover:border-[var(--rf-border-secondary)] hover:bg-[var(--rf-surface-subtle)] disabled:opacity-50 lg:min-h-[38px]"
             >
               <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
               Colar link da imagem
@@ -985,7 +988,7 @@ export function CoverEditionPicker({
             />
             <label
               htmlFor={fileInputId}
-              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#8C7A63]/45 bg-[#F4EFE6] px-3 text-xs font-semibold text-[#2A241F] transition-colors hover:border-[#722F3E] hover:bg-[#EFE9DD] lg:min-h-[38px] ${
+              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] px-3 text-xs font-semibold text-[var(--rf-text-primary)] transition-colors hover:border-[var(--rf-border-secondary)] hover:bg-[var(--rf-surface-subtle)] lg:min-h-[38px] ${
                 isBusy ? "pointer-events-none opacity-60" : ""
               }`}
             >
@@ -1003,7 +1006,7 @@ export function CoverEditionPicker({
                     coverSource: null,
                   })
                 }
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[#8C7A63]/35 bg-transparent px-3 text-xs font-semibold text-[#5A5045] transition-colors hover:border-[#9E2A2B] hover:text-[#9E2A2B] disabled:opacity-50 lg:min-h-[38px]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[var(--rf-border-default)] bg-transparent px-3 text-xs font-semibold text-[var(--rf-text-secondary)] transition-colors hover:border-[var(--rf-status-error)] hover:text-[var(--rf-status-error)] disabled:opacity-50 lg:min-h-[38px]"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Usar capa tipográfica
@@ -1012,7 +1015,10 @@ export function CoverEditionPicker({
           </div>
 
           {uploadError ? (
-            <p role="alert" className="text-xs font-semibold text-[#9E2A2B]">
+            <p
+              role="alert"
+              className="text-xs font-semibold text-[var(--rf-status-error)]"
+            >
               {uploadError}
             </p>
           ) : null}

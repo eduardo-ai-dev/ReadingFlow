@@ -36,14 +36,14 @@ function SignUpPageContent() {
   const isBusy = isPending || isSubmitting;
 
   return (
-    <div className="rf-stagger-1 rounded-[14px] border border-[#2C221E]/25 bg-[#FAF6F0] p-6 text-[#141514] shadow-[0_20px_50px_rgba(44,34,30,0.08)] sm:p-8">
+    <div className="rf-stagger-1 rounded-[14px] border border-[var(--rf-border-default)] bg-[var(--rf-surface-elevated)] p-6 text-[var(--rf-text-heading)] shadow-[var(--rf-shadow-lg)] sm:p-8">
       <header>
         <ExLibrisEmblem />
 
-        <h1 className="font-serif text-2xl font-semibold text-balance text-[#141514]">
+        <h1 className="font-serif text-2xl font-semibold text-balance text-[var(--rf-text-heading)]">
           Criar minha biblioteca
         </h1>
-        <p className="mt-1 font-sans text-sm text-[#2C221E]">
+        <p className="mt-1 font-sans text-sm text-[var(--rf-text-primary)]">
           {demoEnabled
             ? "Crie sua conta 100% privada com e-mail e senha ou experimente a conta demonstrativa."
             : "Sua conta nasce 100% privada, solicitando exclusivamente e-mail e senha."}
@@ -70,10 +70,10 @@ function SignUpPageContent() {
             />
           </div>
 
-          <div className="my-5 flex items-center gap-3 font-sans text-xs text-[#4A433C]">
-            <span className="h-[1px] flex-1 bg-[#2C221E]/20" />
+          <div className="my-5 flex items-center gap-3 font-sans text-xs text-[var(--rf-text-secondary)]">
+            <span className="h-[1px] flex-1 bg-[var(--rf-border-subtle)]" />
             <span>ou crie com e-mail e senha</span>
-            <span className="h-[1px] flex-1 bg-[#2C221E]/20" />
+            <span className="h-[1px] flex-1 bg-[var(--rf-border-subtle)]" />
           </div>
         </>
       ) : (
@@ -153,13 +153,13 @@ function SignUpPageContent() {
         <div>
           <label
             htmlFor="signup-email"
-            className="block font-sans text-sm font-medium text-[#141514]"
+            className="block font-sans text-sm font-medium text-[var(--rf-text-heading)]"
           >
             E-mail
           </label>
           <div className="rf-input-group group relative mt-1.5">
             <Mail
-              className="rf-input-icon pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4A433C] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-focus-within:text-[#C8A46E]"
+              className="rf-input-icon pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--rf-text-secondary)] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-focus-within:text-[var(--rf-text-accent-secondary)]"
               aria-hidden="true"
             />
             <input
@@ -179,10 +179,10 @@ function SignUpPageContent() {
                 if (formError) setFormError(null);
               }}
               placeholder="voce@exemplo.com"
-              className={`h-11 w-full rounded-[8px] border bg-[#F4EFE6] pl-10 pr-3.5 font-sans text-sm text-[#141514] placeholder:text-[#4A433C]/70 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#2C221E]/65 focus:bg-[#FAF6F0] focus:outline-none focus:ring-2 focus-visible:ring-2 ${
+              className={`h-11 w-full rounded-[8px] border bg-[var(--rf-surface-canvas)] pl-10 pr-3.5 font-sans text-sm text-[var(--rf-text-heading)] placeholder:text-[var(--rf-text-tertiary)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[var(--rf-border-strong)] focus:bg-[var(--rf-surface-elevated)] focus:outline-none focus:ring-2 focus-visible:ring-2 ${
                 emailError
-                  ? "border-[#9E2A2B] focus:border-[#9E2A2B] focus:ring-[#9E2A2B] focus-visible:ring-[#9E2A2B]"
-                  : "border-[#2C221E]/45 focus:border-[#C8A46E] focus:ring-[#C8A46E] focus-visible:ring-[#C8A46E]"
+                  ? "border-[var(--rf-status-error)] focus:border-[var(--rf-status-error)] focus:ring-[var(--rf-status-error)] focus-visible:ring-[var(--rf-status-error)]"
+                  : "border-[var(--rf-border-default)] focus:border-[var(--rf-border-accent)] focus:ring-[var(--rf-focus-ring-color)] focus-visible:ring-[var(--rf-focus-ring-color)]"
               }`}
             />
           </div>
@@ -192,7 +192,7 @@ function SignUpPageContent() {
               <p
                 id="signup-email-error"
                 role="alert"
-                className="flex items-center gap-1 font-sans text-xs font-medium text-[#9E2A2B]"
+                className="flex items-center gap-1 font-sans text-xs font-medium text-[var(--rf-status-error)]"
               >
                 <AlertCircle
                   className="h-3.5 w-3.5 shrink-0"
@@ -207,7 +207,7 @@ function SignUpPageContent() {
         <div>
           <label
             htmlFor="signup-password"
-            className="block font-sans text-sm font-medium text-[#141514]"
+            className="block font-sans text-sm font-medium text-[var(--rf-text-heading)]"
           >
             Senha (mínimo de 12 caracteres)
           </label>
@@ -232,10 +232,10 @@ function SignUpPageContent() {
                 if (formError) setFormError(null);
               }}
               placeholder="••••••••"
-              className={`h-11 w-full rounded-[8px] border bg-[#F4EFE6] pl-3.5 pr-10 font-sans text-sm text-[#141514] placeholder:text-[#4A433C]/70 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#2C221E]/65 focus:bg-[#FAF6F0] focus:outline-none focus:ring-2 focus-visible:ring-2 ${
+              className={`h-11 w-full rounded-[8px] border bg-[var(--rf-surface-canvas)] pl-3.5 pr-10 font-sans text-sm text-[var(--rf-text-heading)] placeholder:text-[var(--rf-text-tertiary)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[var(--rf-border-strong)] focus:bg-[var(--rf-surface-elevated)] focus:outline-none focus:ring-2 focus-visible:ring-2 ${
                 passwordError
-                  ? "border-[#9E2A2B] focus:border-[#9E2A2B] focus:ring-[#9E2A2B] focus-visible:ring-[#9E2A2B]"
-                  : "border-[#2C221E]/45 focus:border-[#C8A46E] focus:ring-[#C8A46E] focus-visible:ring-[#C8A46E]"
+                  ? "border-[var(--rf-status-error)] focus:border-[var(--rf-status-error)] focus:ring-[var(--rf-status-error)] focus-visible:ring-[var(--rf-status-error)]"
+                  : "border-[var(--rf-border-default)] focus:border-[var(--rf-border-accent)] focus:ring-[var(--rf-focus-ring-color)] focus-visible:ring-[var(--rf-focus-ring-color)]"
               }`}
             />
             <button
@@ -248,7 +248,7 @@ function SignUpPageContent() {
                   : "Mostrar caracteres digitados"
               }
               aria-pressed={showPassword}
-              className="rf-icon-btn absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[6px] text-[#4A433C] transition-colors duration-200 group-focus-within:text-[#722F3E] hover:bg-[#2C221E]/8 hover:text-[#141514] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
+              className="rf-icon-btn absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[6px] text-[var(--rf-text-secondary)] transition-colors duration-200 group-focus-within:text-[var(--rf-text-accent-secondary)] hover:bg-[var(--rf-surface-subtle)] hover:text-[var(--rf-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -266,7 +266,7 @@ function SignUpPageContent() {
               <p
                 id="signup-password-error"
                 role="alert"
-                className="flex items-center gap-1 font-sans text-xs font-medium text-[#9E2A2B]"
+                className="flex items-center gap-1 font-sans text-xs font-medium text-[var(--rf-status-error)]"
               >
                 <AlertCircle
                   className="h-3.5 w-3.5 shrink-0"
@@ -278,7 +278,7 @@ function SignUpPageContent() {
           </div>
         </div>
 
-        <div className="space-y-2 pt-0.5 font-sans text-xs text-[#141514]">
+        <div className="space-y-2 pt-0.5 font-sans text-xs text-[var(--rf-text-heading)]">
           <label
             htmlFor="signup-minimum-age"
             className="flex min-h-[44px] cursor-pointer items-center gap-2.5 select-none lg:min-h-[34px] lg:items-start"
@@ -293,7 +293,7 @@ function SignUpPageContent() {
                 setConfirmMinimumAge16(e.target.checked);
                 if (formError) setFormError(null);
               }}
-              className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-[#2C221E]/50 accent-[#722F3E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2"
+              className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-[var(--rf-border-default)] accent-[var(--rf-accent-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] focus-visible:ring-offset-2"
             />
             <span>Declaro ter pelo menos 16 anos completos.</span>
           </label>
@@ -312,20 +312,20 @@ function SignUpPageContent() {
                 setAcceptTerms(e.target.checked);
                 if (formError) setFormError(null);
               }}
-              className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-[#2C221E]/50 accent-[#722F3E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2"
+              className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-[var(--rf-border-default)] accent-[var(--rf-accent-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] focus-visible:ring-offset-2"
             />
             <span>
               Li e concordo com os{" "}
               <Link
                 href="/termos"
-                className="inline-flex min-h-[44px] items-center rounded-sm px-0.5 font-sans font-semibold text-[#722F3E] underline underline-offset-4 hover:text-[#141514] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] lg:inline lg:min-h-0"
+                className="inline-flex min-h-[44px] items-center rounded-sm px-0.5 font-sans font-semibold text-[var(--rf-text-accent-secondary)] underline underline-offset-4 hover:text-[var(--rf-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] lg:inline lg:min-h-0"
               >
                 Termos de Uso
               </Link>{" "}
               e a{" "}
               <Link
                 href="/privacidade"
-                className="inline-flex min-h-[44px] items-center rounded-sm px-0.5 font-sans font-semibold text-[#722F3E] underline underline-offset-4 hover:text-[#141514] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] lg:inline lg:min-h-0"
+                className="inline-flex min-h-[44px] items-center rounded-sm px-0.5 font-sans font-semibold text-[var(--rf-text-accent-secondary)] underline underline-offset-4 hover:text-[var(--rf-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] lg:inline lg:min-h-0"
               >
                 Política de Privacidade
               </Link>
@@ -340,7 +340,7 @@ function SignUpPageContent() {
             <p
               id="signup-form-error"
               role="alert"
-              className="flex items-center gap-1.5 font-sans text-xs font-medium text-[#9E2A2B]"
+              className="flex items-center gap-1.5 font-sans text-xs font-medium text-[var(--rf-status-error)]"
             >
               <AlertCircle
                 className="h-3.5 w-3.5 shrink-0"
@@ -352,7 +352,7 @@ function SignUpPageContent() {
             <p
               id="signup-form-notice"
               role="status"
-              className="font-sans text-xs font-medium text-[#3B523E]"
+              className="font-sans text-xs font-medium text-[var(--rf-status-success)]"
             >
               {formNotice}
             </p>
@@ -363,12 +363,12 @@ function SignUpPageContent() {
           type="submit"
           disabled={isBusy}
           aria-busy={isBusy}
-          className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#C8A46E]/40 bg-[#722F3E] px-4 font-sans text-sm font-semibold tracking-[0.01em] text-[#F4EFE6] shadow-[0_10px_24px_-8px_rgba(114,47,62,0.5)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:bg-[#5E2532] hover:shadow-[0_12px_26px_-6px_rgba(114,47,62,0.55)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2 active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
+          className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[var(--rf-border-accent-soft)] bg-[var(--rf-accent-secondary)] px-4 font-sans text-sm font-semibold tracking-[0.01em] text-[var(--rf-accent-on-secondary)] shadow-[var(--rf-shadow-md)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:bg-[var(--rf-accent-secondary-hover)] hover:shadow-[var(--rf-shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] focus-visible:ring-offset-2 active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
         >
           {isBusy ? (
             <>
               <Loader2
-                className="h-4 w-4 shrink-0 animate-spin text-[#C8A46E]"
+                className="h-4 w-4 shrink-0 animate-spin text-[var(--rf-accent-primary)]"
                 aria-hidden="true"
               />
               <span>Criando biblioteca...</span>
@@ -380,15 +380,15 @@ function SignUpPageContent() {
       </form>
 
       {/* Microcopy discreta de privacidade */}
-      <p className="mt-4 text-center font-sans text-xs text-[#4A433C]">
+      <p className="mt-4 text-center font-sans text-xs text-[var(--rf-text-secondary)]">
         Seus dados de leitura são privados e nunca são compartilhados.
       </p>
 
-      <div className="mt-5 border-t border-[#2C221E]/15 pt-4 text-center font-sans text-xs text-[#2C221E]">
+      <div className="mt-5 border-t border-[var(--rf-border-subtle)] pt-4 text-center font-sans text-xs text-[var(--rf-text-primary)]">
         Já tem uma biblioteca?{" "}
         <Link
           href={signInHref}
-          className="inline-flex min-h-[44px] items-center rounded-sm px-2 font-sans font-semibold text-[#722F3E] underline underline-offset-4 transition-colors hover:text-[#141514] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] lg:min-h-0 lg:px-1"
+          className="inline-flex min-h-[44px] items-center rounded-sm px-2 font-sans font-semibold text-[var(--rf-text-accent-secondary)] underline underline-offset-4 transition-colors hover:text-[var(--rf-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] lg:min-h-0 lg:px-1"
         >
           Entrar
         </Link>

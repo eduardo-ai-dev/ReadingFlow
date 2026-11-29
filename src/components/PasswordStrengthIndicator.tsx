@@ -8,7 +8,7 @@ export function PasswordStrengthIndicator({ password }: { password: string }) {
 
   return (
     <div
-      className="mt-2 rounded-[8px] border border-[#2C221E]/12 bg-[#F4EFE6]/60 px-3 py-2.5 font-sans"
+      className="mt-2 rounded-[8px] border border-[var(--rf-border-subtle)] bg-[var(--rf-surface-canvas)] px-3 py-2.5 font-sans"
       aria-live="polite"
     >
       {/* 1. Barra de Nível de Senha (4 segmentos) + Rótulo alinhado à direita */}
@@ -30,7 +30,7 @@ export function PasswordStrengthIndicator({ password }: { password: string }) {
                 style={{
                   backgroundColor: active
                     ? evaluation.colorHex
-                    : "rgba(44, 34, 30, 0.14)",
+                    : "var(--rf-border-subtle)",
                 }}
                 className="h-1.5 rounded-full transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
               />
@@ -42,7 +42,7 @@ export function PasswordStrengthIndicator({ password }: { password: string }) {
           style={{
             color:
               evaluation.level === "empty"
-                ? "rgba(44, 34, 30, 0.65)"
+                ? "var(--rf-text-secondary)"
                 : evaluation.colorHex,
           }}
           className="min-w-[68px] text-right font-sans text-xs font-semibold tracking-tight transition-colors duration-200"
@@ -60,12 +60,16 @@ export function PasswordStrengthIndicator({ password }: { password: string }) {
           <li
             key={criterion.key}
             className={`flex items-center gap-1.5 transition-colors duration-200 ${
-              criterion.met ? "font-medium text-[#141514]" : "text-[#2C221E]/65"
+              criterion.met
+                ? "font-medium text-[var(--rf-text-heading)]"
+                : "text-[var(--rf-text-primary)]"
             }`}
           >
             <CheckCircle2
               className={`h-3.5 w-3.5 shrink-0 transition-colors duration-200 ${
-                criterion.met ? "text-[#3B523E]" : "text-[#2C221E]/45"
+                criterion.met
+                  ? "text-[var(--rf-status-success)]"
+                  : "text-[var(--rf-text-primary)]"
               }`}
               aria-hidden="true"
             />

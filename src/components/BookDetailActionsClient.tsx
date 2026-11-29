@@ -224,7 +224,7 @@ export function BookDetailActionsClient({
             setChangingCover((v) => !v);
             setEditing(false);
           }}
-          className="min-h-[44px] rounded-[8px] border border-[#722F3E]/40 bg-[#FAF7F1] px-4 text-sm font-semibold text-[#722F3E] transition-colors hover:border-[#722F3E] hover:bg-[#EFE9DD]"
+          className="min-h-[44px] rounded-[8px] border border-[var(--rf-border-secondary)] bg-[var(--rf-surface-card-solid)] px-4 text-sm font-semibold text-[var(--rf-text-accent-secondary)] transition-colors hover:border-[var(--rf-border-secondary)] hover:bg-[var(--rf-surface-subtle)]"
         >
           {changingCover ? "Fechar seletor de capa" : "Trocar capa"}
         </button>

@@ -82,10 +82,22 @@ type StudioTabId = "estilo" | "objetos" | "livro" | "prateleiras";
 type DecorInsertSpot = "start" | "middle" | "end" | "after-selected";
 
 const DOT_PALETTE_PRESETS: ReadonlyArray<{ label: string; dots: string[] }> = [
-  { label: "Preto & Verde", dots: ["#1E1D1B", "#2D4F3E"] },
-  { label: "Cores Vivas", dots: ["#A62C2B", "#D97724", "#EAB308", "#2B5B84"] },
-  { label: "Marfim & Nogueira", dots: ["#F5F2EB", "#6D442B"] },
-  { label: "Bordô & Ouro", dots: ["#722F3E", "#C8A46E", "#1E1D1B"] },
+  {
+    label: "Preto & Verde",
+    dots: ["#1E1D1B", "#2D4F3E"],
+  } /* theme-exempt: paleta física de lombadas */,
+  {
+    label: "Cores Vivas",
+    dots: ["#A62C2B", "#D97724", "#EAB308", "#2B5B84"],
+  } /* theme-exempt: paleta física de lombadas */,
+  {
+    label: "Marfim & Nogueira",
+    dots: ["#F5F2EB", "#6D442B"],
+  } /* theme-exempt: paleta física de lombadas */,
+  {
+    label: "Bordô & Ouro",
+    dots: ["#722F3E", "#C8A46E", "#1E1D1B"],
+  } /* theme-exempt: paleta física de lombadas */,
 ];
 
 const QUICK_TITLE_SUGGESTIONS = [
@@ -97,16 +109,31 @@ const QUICK_TITLE_SUGGESTIONS = [
 ];
 
 const SPINE_COLOR_SWATCHES: readonly { hex: string; label: string }[] = [
-  { hex: "#2B2D2B", label: "Grafite" },
-  { hex: "#722F3E", label: "Bordô" },
-  { hex: "#9B3A3A", label: "Carmim" },
-  { hex: "#BD6633", label: "Terracota" },
-  { hex: "#C4A13B", label: "Ocre" },
-  { hex: "#3A6652", label: "Verde Floresta" },
-  { hex: "#385B94", label: "Azul Cobalto" },
-  { hex: "#5E4287", label: "Ameixa" },
-  { hex: "#78523A", label: "Nogueira" },
-  { hex: "#D8D2C6", label: "Marfim" },
+  {
+    hex: "#2B2D2B",
+    label: "Grafite",
+  } /* theme-exempt: cor física de lombada */,
+  { hex: "#722F3E", label: "Bordô" } /* theme-exempt: cor física de lombada */,
+  { hex: "#9B3A3A", label: "Carmim" } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#BD6633",
+    label: "Terracota",
+  } /* theme-exempt: cor física de lombada */,
+  { hex: "#C4A13B", label: "Ocre" } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#3A6652",
+    label: "Verde Floresta",
+  } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#385B94",
+    label: "Azul Cobalto",
+  } /* theme-exempt: cor física de lombada */,
+  { hex: "#5E4287", label: "Ameixa" } /* theme-exempt: cor física de lombada */,
+  {
+    hex: "#78523A",
+    label: "Nogueira",
+  } /* theme-exempt: cor física de lombada */,
+  { hex: "#D8D2C6", label: "Marfim" } /* theme-exempt: cor física de lombada */,
 ];
 
 const ORG_MODE_V2_OPTIONS: ReadonlyArray<{

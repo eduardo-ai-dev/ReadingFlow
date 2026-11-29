@@ -61,19 +61,19 @@ const ANALYTICS_DATA: Record<AnalyticsPeriod, PeriodDataset> = {
         label: "Físico (capa dura e brochura)",
         share: 58,
         detail: "10 leituras · 3.610 pág.",
-        color: "#279BCB",
+        color: "var(--rf-chart-1)",
       },
       {
         label: "Digital (e-book)",
         share: 24,
         detail: "4 leituras · 1.210 pág.",
-        color: "#E3DAFF",
+        color: "var(--rf-chart-2)",
       },
       {
         label: "Audiobook",
         share: 18,
         detail: "3 leituras · 38,5 h ouvidas",
-        color: "#696773",
+        color: "var(--rf-chart-3)",
       },
     ],
     monthly: [
@@ -96,35 +96,35 @@ const ANALYTICS_DATA: Record<AnalyticsPeriod, PeriodDataset> = {
         name: "Brasiliana",
         books: 5,
         share: 36,
-        color: "#6A3F28",
+        color: "var(--rf-chart-1)",
       },
       {
         num: "02",
         name: "Clássicos",
         books: 3,
         share: 21,
-        color: "#1F3B2D",
+        color: "var(--rf-chart-2)",
       },
       {
         num: "03",
         name: "Ficção Atual",
         books: 3,
         share: 21,
-        color: "#C49232",
+        color: "var(--rf-chart-3)",
       },
       {
         num: "01",
         name: "Terror & Gótico",
         books: 2,
         share: 14,
-        color: "#7A2236",
+        color: "var(--rf-chart-4)",
       },
       {
         num: "06",
         name: "Fantasia & Sci-Fi",
         books: 1,
         share: 8,
-        color: "#8C2A40",
+        color: "var(--rf-chart-5)",
       },
     ],
   },
@@ -149,19 +149,19 @@ const ANALYTICS_DATA: Record<AnalyticsPeriod, PeriodDataset> = {
         label: "Físico (capa dura e brochura)",
         share: 50,
         detail: "1 leitura · 524 pág.",
-        color: "#279BCB",
+        color: "var(--rf-chart-1)",
       },
       {
         label: "Digital (e-book)",
         share: 25,
         detail: "Em progresso · 88 pág.",
-        color: "#E3DAFF",
+        color: "var(--rf-chart-2)",
       },
       {
         label: "Audiobook",
         share: 25,
         detail: "1 leitura · 6,0 h ouvidas",
-        color: "#696773",
+        color: "var(--rf-chart-3)",
       },
     ],
     monthly: [
@@ -176,14 +176,14 @@ const ANALYTICS_DATA: Record<AnalyticsPeriod, PeriodDataset> = {
         name: "Ficção Atual",
         books: 1,
         share: 50,
-        color: "#C49232",
+        color: "var(--rf-chart-3)",
       },
       {
         num: "01",
         name: "Terror & Gótico",
         books: 1,
         share: 50,
-        color: "#7A2236",
+        color: "var(--rf-chart-4)",
       },
     ],
   },
@@ -209,19 +209,19 @@ const ANALYTICS_DATA: Record<AnalyticsPeriod, PeriodDataset> = {
         label: "Físico (capa dura e brochura)",
         share: 62,
         detail: "47 leituras · 16.290 pág.",
-        color: "#279BCB",
+        color: "var(--rf-chart-1)",
       },
       {
         label: "Digital (e-book)",
         share: 23,
         detail: "18 leituras · 5.190 pág.",
-        color: "#E3DAFF",
+        color: "var(--rf-chart-2)",
       },
       {
         label: "Audiobook",
         share: 15,
         detail: "11 leituras · 142,0 h ouvidas",
-        color: "#696773",
+        color: "var(--rf-chart-3)",
       },
     ],
     monthly: [
@@ -236,35 +236,35 @@ const ANALYTICS_DATA: Record<AnalyticsPeriod, PeriodDataset> = {
         name: "Brasiliana",
         books: 21,
         share: 33,
-        color: "#6A3F28",
+        color: "var(--rf-chart-1)",
       },
       {
         num: "02",
         name: "Clássicos",
         books: 18,
         share: 28,
-        color: "#1F3B2D",
+        color: "var(--rf-chart-2)",
       },
       {
         num: "03",
         name: "Ficção Atual",
         books: 12,
         share: 19,
-        color: "#C49232",
+        color: "var(--rf-chart-3)",
       },
       {
         num: "01",
         name: "Terror & Gótico",
         books: 8,
         share: 12,
-        color: "#7A2236",
+        color: "var(--rf-chart-4)",
       },
       {
         num: "05",
         name: "Memórias",
         books: 5,
         share: 8,
-        color: "#16313F",
+        color: "var(--rf-chart-6)",
       },
     ],
   },
@@ -564,7 +564,7 @@ export function LandingAnalyticsShowcase() {
                         width: `${fmt.share}%`,
                         backgroundColor: fmt.color,
                       }}
-                      className="h-full rounded-full border border-[#C8A46E]/20"
+                      className="h-full rounded-full border border-[var(--rf-border-accent-soft)]"
                     />
                   </div>
                   <p className="mt-0.5 font-sans text-[11px] text-[var(--text-muted)] tabular-nums">
@@ -611,7 +611,7 @@ export function LandingAnalyticsShowcase() {
                 <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
                   <div
                     style={{ width: `${g.share}%`, backgroundColor: g.color }}
-                    className="h-full rounded-full border border-[#C8A46E]/20 transition-all duration-300"
+                    className="h-full rounded-full border border-[var(--rf-border-accent-soft)] transition-all duration-300"
                   />
                 </div>
               </div>

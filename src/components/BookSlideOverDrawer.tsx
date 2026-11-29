@@ -82,15 +82,15 @@ function resolveCanonicalFormat(
 
 function getStatusBadgeClasses(status?: ReadingStatus): string {
   if (status === "reading") {
-    return "border-[#C8A46E]/60 bg-[#C8A46E]/15 text-[#DFBE88]";
+    return "border-[var(--rf-border-accent)] bg-[var(--rf-accent-primary-subtle)] text-[var(--rf-accent-primary-hover)]";
   }
   if (status === "finished") {
-    return "border-[#7FB086]/45 bg-[#3B523E]/35 text-[#CDE4D0]";
+    return "border-[var(--rf-status-success)] bg-[var(--rf-status-success-bg)] text-[var(--rf-status-success)]";
   }
   if (status === "paused") {
-    return "border-[#DFBE88]/35 bg-[#2C221E] text-[#DFBE88]";
+    return "border-[var(--rf-border-accent)] bg-[var(--rf-surface-contrast-elevated)] text-[var(--rf-accent-primary-hover)]";
   }
-  return "border-[#C8A46E]/25 bg-[#222422] text-[#D4CBC0]";
+  return "border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] text-[var(--rf-nav-text-muted)]";
 }
 
 function DrawerBody({
@@ -357,8 +357,8 @@ function DrawerBody({
   return (
     <div className="flex h-full flex-col">
       {/* Cabeçalho do slide-over */}
-      <div className="flex items-center justify-between gap-3 border-b border-[#C8A46E]/20 px-5 py-4 sm:px-6">
-        <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.2em] text-[#DFBE88]">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--rf-border-accent-soft)] px-5 py-4 sm:px-6">
+        <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--rf-accent-primary-hover)]">
           Ficha Rápida · Estante 3D
         </span>
         <button
@@ -366,7 +366,7 @@ function DrawerBody({
           type="button"
           onClick={onClose}
           aria-label="Fechar painel do livro"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#C8A46E]/30 bg-[#222422] text-[#F4EFE6] transition-colors hover:border-[#C8A46E] hover:bg-[#2C221E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] text-[var(--rf-accent-on-secondary)] transition-colors hover:border-[var(--rf-border-accent)] hover:bg-[var(--rf-surface-contrast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -387,7 +387,7 @@ function DrawerBody({
             readingStatus={currentStatus}
             progressPercent={book.progressPercent}
             isWishlist={book.isWishlist}
-            className="shrink-0 ring-1 ring-[#C8A46E]/25"
+            className="shrink-0 ring-1 ring-[var(--rf-border-accent)]"
           />
 
           <div className="min-w-0 flex-1 space-y-2">
@@ -398,7 +398,7 @@ function DrawerBody({
             >
               {currentStatus === "reading" ? (
                 <span
-                  className="h-1.5 w-1.5 rounded-full bg-[#C8A46E]"
+                  className="h-1.5 w-1.5 rounded-full bg-[var(--rf-accent-primary)]"
                   aria-hidden="true"
                 />
               ) : null}
@@ -407,16 +407,16 @@ function DrawerBody({
 
             <h2
               id={titleId}
-              className="font-serif text-xl font-semibold leading-snug text-[#F4EFE6] text-balance"
+              className="font-serif text-xl font-semibold leading-snug text-[var(--rf-accent-on-secondary)] text-balance"
             >
               {book.title}
             </h2>
 
-            <p className="font-sans text-sm font-medium text-[#DFBE88]">
+            <p className="font-sans text-sm font-medium text-[var(--rf-accent-primary-hover)]">
               {book.author}
             </p>
 
-            <dl className="space-y-0.5 pt-1 font-sans text-xs text-[#D4CBC0]">
+            <dl className="space-y-0.5 pt-1 font-sans text-xs text-[var(--rf-nav-text-muted)]">
               <div className="flex flex-wrap gap-x-1.5">
                 <dt className="sr-only">Gênero e formato</dt>
                 <dd>{book.genre}</dd>
@@ -443,34 +443,34 @@ function DrawerBody({
         {book.isWishlist ? (
           <section
             aria-label="Detalhes do desejo"
-            className="space-y-3 rounded-lg border border-[#C8A46E]/30 bg-[#222422] p-4"
+            className="space-y-3 rounded-lg border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] p-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-sans text-xs font-semibold uppercase tracking-wider text-[#DFBE88]">
+              <span className="font-sans text-xs font-semibold uppercase tracking-wider text-[var(--rf-accent-primary-hover)]">
                 Na Lista de Desejos
               </span>
               {book.wishlistPriority ? (
-                <span className="rounded-full border border-[#C8A46E]/40 bg-[#2C221E] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[#DFBE88]">
+                <span className="rounded-full border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[var(--rf-accent-primary-hover)]">
                   Prioridade {book.wishlistPriority}/5
                 </span>
               ) : null}
             </div>
             {typeof book.targetPrice === "number" ? (
-              <p className="font-sans text-sm font-medium tabular-nums text-[#F4EFE6]">
+              <p className="font-sans text-sm font-medium tabular-nums text-[var(--rf-accent-on-secondary)]">
                 Preço-alvo estimado:{" "}
-                <span className="text-[#DFBE88]">
+                <span className="text-[var(--rf-accent-primary-hover)]">
                   R$ {book.targetPrice.toFixed(2).replace(".", ",")}
                 </span>
               </p>
             ) : null}
-            <p className="font-sans text-xs text-[#D4CBC0]">
+            <p className="font-sans text-xs text-[var(--rf-nav-text-muted)]">
               Acompanhe prioridade, loja sugerida ou registre a compra atômica
               diretamente na Lista de Desejos.
             </p>
             <Link
               href="/desejos"
               onClick={onClose}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#C8A46E] px-4 font-sans text-sm font-semibold text-[#141514] transition-colors hover:bg-[#DFBE88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4EFE6]"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[var(--rf-accent-primary)] px-4 font-sans text-sm font-semibold text-[var(--rf-accent-on-primary)] transition-colors hover:bg-[var(--rf-accent-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
             >
               Gerenciar na Lista de Desejos
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -481,10 +481,10 @@ function DrawerBody({
             {/* Classificação */}
             <section
               aria-label="Classificação da obra"
-              className="rounded-lg border border-[#C8A46E]/20 bg-[#222422] px-4 py-3.5"
+              className="rounded-lg border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] px-4 py-3.5"
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="font-sans text-xs font-semibold uppercase tracking-wider text-[#D4CBC0]">
+                <span className="font-sans text-xs font-semibold uppercase tracking-wider text-[var(--rf-nav-text-muted)]">
                   Classificação
                 </span>
                 {numericRating !== null ? (
@@ -501,21 +501,21 @@ function DrawerBody({
                             key={idx}
                             className={`h-4 w-4 ${
                               filled
-                                ? "fill-[#C8A46E] text-[#C8A46E]"
+                                ? "fill-[var(--rf-accent-primary)] text-[var(--rf-accent-primary)]"
                                 : half
-                                  ? "fill-[#C8A46E]/55 text-[#C8A46E]"
-                                  : "text-[#6D655C]"
+                                  ? "fill-[var(--rf-accent-primary)] opacity-60 text-[var(--rf-accent-primary)]"
+                                  : "text-[var(--rf-text-tertiary)]"
                             }`}
                           />
                         );
                       })}
                     </div>
-                    <span className="font-sans text-sm font-semibold tabular-nums text-[#DFBE88]">
+                    <span className="font-sans text-sm font-semibold tabular-nums text-[var(--rf-accent-primary-hover)]">
                       {numericRating.toFixed(1)} / 5
                     </span>
                   </div>
                 ) : (
-                  <span className="font-sans text-xs text-[#D4CBC0]">
+                  <span className="font-sans text-xs text-[var(--rf-nav-text-muted)]">
                     Ainda não avaliado
                   </span>
                 )}
@@ -525,13 +525,13 @@ function DrawerBody({
             {/* Progresso atual */}
             <section
               aria-label="Progresso atual de leitura"
-              className="space-y-3 rounded-lg border border-[#C8A46E]/25 bg-[#222422] p-4"
+              className="space-y-3 rounded-lg border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast-elevated)] p-4"
             >
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-sans text-xs font-semibold uppercase tracking-wider text-[#D4CBC0]">
+                <span className="font-sans text-xs font-semibold uppercase tracking-wider text-[var(--rf-nav-text-muted)]">
                   Progresso atual
                 </span>
-                <span className="font-sans text-lg font-bold tabular-nums text-[#DFBE88]">
+                <span className="font-sans text-lg font-bold tabular-nums text-[var(--rf-accent-primary-hover)]">
                   {currentPercent}%
                 </span>
               </div>
@@ -542,15 +542,15 @@ function DrawerBody({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-label={`Progresso de leitura: ${currentPercent}%`}
-                className="h-2.5 w-full overflow-hidden rounded-full bg-[#2C221E]"
+                className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--rf-surface-contrast-elevated)]"
               >
                 <div
-                  className="h-full rounded-full bg-[#C8A46E] transition-all duration-300"
+                  className="h-full rounded-full bg-[var(--rf-accent-primary)] transition-all duration-300"
                   style={{ width: `${currentPercent}%` }}
                 />
               </div>
 
-              <p className="font-sans text-xs tabular-nums text-[#D4CBC0]">
+              <p className="font-sans text-xs tabular-nums text-[var(--rf-nav-text-muted)]">
                 {usePercentMode
                   ? `${currentPercent}% concluído`
                   : totalPages
@@ -566,7 +566,7 @@ function DrawerBody({
               >
                 <label
                   htmlFor={pagesInputId}
-                  className="block font-sans text-xs font-medium text-[#DFBE88]"
+                  className="block font-sans text-xs font-medium text-[var(--rf-accent-primary-hover)]"
                 >
                   {usePercentMode ? "Porcentagem atual" : "Página atual"}
                 </label>
@@ -580,12 +580,12 @@ function DrawerBody({
                     value={inputValue}
                     onChange={(e) => setInputValue(e.target.value)}
                     disabled={isBusy}
-                    className="min-h-[42px] w-28 rounded-md border border-[#C8A46E]/45 bg-[#F4EFE6] px-3 font-sans text-sm font-semibold tabular-nums text-[#2C221E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
+                    className="min-h-[42px] w-28 rounded-md border border-[var(--rf-border-accent)] bg-[var(--rf-surface-canvas)] px-3 font-sans text-sm font-semibold tabular-nums text-[var(--rf-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
                   />
                   <button
                     type="submit"
                     disabled={isBusy}
-                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-md border border-[#C8A46E]/55 bg-[#2C221E] px-3.5 font-sans text-xs font-semibold text-[#F4EFE6] transition-colors hover:border-[#C8A46E] hover:bg-[#3A2D27] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-md border border-[var(--rf-border-accent)] bg-[var(--rf-surface-contrast-elevated)] px-3.5 font-sans text-xs font-semibold text-[var(--rf-text-on-contrast)] transition-colors hover:border-[var(--rf-border-accent)] hover:bg-[var(--rf-surface-contrast-hover)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
                   >
                     <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                     {busyAction === "update"
@@ -600,7 +600,7 @@ function DrawerBody({
             {errorMsg ? (
               <p
                 role="alert"
-                className="rounded-md border border-[#DFBE88]/40 bg-[#722F3E]/35 px-3.5 py-2.5 font-sans text-xs font-medium text-[#F4EFE6]"
+                className="rounded-md border border-[var(--rf-border-accent)] bg-[var(--rf-accent-secondary-subtle)] px-3.5 py-2.5 font-sans text-xs font-medium text-[var(--rf-accent-on-secondary)]"
               >
                 {errorMsg}
               </p>
@@ -609,7 +609,7 @@ function DrawerBody({
             {feedbackMsg ? (
               <p
                 role="status"
-                className="rounded-md border border-[#7FB086]/40 bg-[#3B523E]/35 px-3.5 py-2.5 font-sans text-xs font-medium text-[#E4F0E5]"
+                className="rounded-md border border-[var(--rf-status-success)] bg-[var(--rf-status-success-bg)] px-3.5 py-2.5 font-sans text-xs font-medium text-[var(--rf-status-success)]"
               >
                 {feedbackMsg}
               </p>
@@ -621,7 +621,7 @@ function DrawerBody({
                 <Link
                   href={`/leitura/foco?readingId=${encodeURIComponent(currentReadingId!)}`}
                   onClick={onClose}
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[#C8A46E]/45 bg-[#222422] px-4 font-sans text-sm font-semibold text-[#DFBE88] transition-colors hover:border-[#C8A46E] hover:bg-[#2C221E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[var(--rf-border-accent)] bg-[var(--rf-surface-contrast-elevated)] px-4 font-sans text-sm font-semibold text-[var(--rf-accent-primary-hover)] transition-colors hover:border-[var(--rf-border-accent)] hover:bg-[var(--rf-surface-contrast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
                 >
                   <Flame className="h-4 w-4" aria-hidden="true" />
                   Iniciar Sessão de Foco
@@ -631,7 +631,7 @@ function DrawerBody({
                   type="button"
                   onClick={handleStartFocusSession}
                   disabled={isBusy}
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[#C8A46E]/45 bg-[#222422] px-4 font-sans text-sm font-semibold text-[#DFBE88] transition-colors hover:border-[#C8A46E] hover:bg-[#2C221E] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[var(--rf-border-accent)] bg-[var(--rf-surface-contrast-elevated)] px-4 font-sans text-sm font-semibold text-[var(--rf-accent-primary-hover)] transition-colors hover:border-[var(--rf-border-accent)] hover:bg-[var(--rf-surface-contrast)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
                 >
                   <Flame className="h-4 w-4" aria-hidden="true" />
                   {busyAction === "focus"
@@ -644,7 +644,7 @@ function DrawerBody({
                 type="button"
                 onClick={handleFinishBook}
                 disabled={isBusy || currentStatus === "finished"}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#C8A46E] px-4 font-sans text-sm font-semibold text-[#141514] shadow-sm transition-colors hover:bg-[#DFBE88] disabled:cursor-not-allowed disabled:bg-[#3B523E] disabled:text-[#E4F0E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4EFE6]"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[var(--rf-accent-primary)] px-4 font-sans text-sm font-semibold text-[var(--rf-accent-on-primary)] shadow-sm transition-colors hover:bg-[var(--rf-accent-primary-hover)] disabled:cursor-not-allowed disabled:bg-[var(--rf-status-success)] disabled:text-[var(--rf-text-on-contrast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
               >
                 <Check className="h-4 w-4" aria-hidden="true" />
                 {currentStatus === "finished"
@@ -660,11 +660,11 @@ function DrawerBody({
 
       {/* Rodapé com link para ficha completa */}
       {book.href || book.workId ? (
-        <div className="border-t border-[#C8A46E]/20 px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div className="border-t border-[var(--rf-border-accent-soft)] px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
           <Link
             href={book.href ?? `/livros/${book.workId}`}
             onClick={onClose}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[#C8A46E]/25 px-3 font-sans text-xs font-semibold text-[#DFBE88] transition-colors hover:border-[#C8A46E]/60 hover:bg-[#222422] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[var(--rf-border-accent-soft)] px-3 font-sans text-xs font-semibold text-[var(--rf-accent-primary-hover)] transition-colors hover:border-[var(--rf-border-accent)] hover:bg-[var(--rf-surface-contrast-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
           >
             Abrir ficha completa da obra
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -699,7 +699,7 @@ export function BookSlideOverDrawer({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#141514]/75"
+      className="fixed inset-0 z-50 flex justify-end bg-[var(--rf-surface-overlay)]"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -711,7 +711,7 @@ export function BookSlideOverDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative h-dvh w-full max-w-md overflow-y-auto overscroll-contain border-l border-[#C8A46E]/30 bg-[#1B1D1B] pt-[env(safe-area-inset-top)] text-[#F4EFE6] shadow-[-20px_0_48px_rgba(14,12,10,0.75)]"
+        className="relative h-dvh w-full max-w-md overflow-y-auto overscroll-contain border-l border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast)] pt-[env(safe-area-inset-top)] text-[var(--rf-accent-on-secondary)] shadow-[var(--rf-shadow-md)]"
       >
         <DrawerBody
           key={book.id}

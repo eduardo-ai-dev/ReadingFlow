@@ -52,9 +52,11 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="rf-stagger-1 rounded-[14px] border border-[#2C221E]/15 bg-[#FAF6F0] p-6 text-[#141514] shadow-[0_20px_50px_rgba(44,34,30,0.08)] sm:p-8">
-      <p className="editorial-kicker !text-[#722F3E]">Passo {step} de 3</p>
-      <h1 className="mt-1.5 font-serif text-2xl font-semibold text-[#141514]">
+    <div className="rf-stagger-1 rounded-[14px] border border-[var(--rf-border-subtle)] bg-[var(--rf-surface-elevated)] p-6 text-[var(--rf-text-heading)] shadow-[var(--rf-shadow-lg)] sm:p-8">
+      <p className="editorial-kicker !text-[var(--rf-text-accent-secondary)]">
+        Passo {step} de 3
+      </p>
+      <h1 className="mt-1.5 font-serif text-2xl font-semibold text-[var(--rf-text-heading)]">
         {step === 1 && "Qual seu foco principal hoje?"}
         {step === 2 && "Quais formatos você costuma ler?"}
         {step === 3 && "Quer definir uma meta anual leve?"}
@@ -63,7 +65,7 @@ export default function OnboardingPage() {
       {error ? (
         <div
           role="alert"
-          className="mt-4 rounded-[8px] border border-[#9E2A2B] bg-[#9E2A2B]/10 p-3 text-xs font-medium text-[#9E2A2B]"
+          className="mt-4 rounded-[8px] border border-[var(--rf-status-error)] bg-[var(--rf-status-error-bg)] p-3 text-xs font-medium text-[var(--rf-status-error)]"
         >
           {error}
         </div>
@@ -85,8 +87,8 @@ export default function OnboardingPage() {
               onClick={() => setGoal(val)}
               className={`flex min-h-[48px] w-full cursor-pointer items-center rounded-[8px] border px-4 text-left text-sm font-medium transition-colors ${
                 goal === val
-                  ? "border-[#722F3E] bg-[#722F3E] text-[#F4EFE6]"
-                  : "border-[#2C221E]/20 bg-[#F4EFE6]/70 text-[#141514] hover:border-[#C8A46E]"
+                  ? "border-[var(--rf-border-secondary)] bg-[var(--rf-accent-secondary)] text-[var(--rf-accent-on-secondary)]"
+                  : "border-[var(--rf-border-subtle)] bg-[var(--rf-surface-canvas)] text-[var(--rf-text-heading)] hover:border-[var(--rf-border-accent)]"
               }`}
             >
               {label}
@@ -95,7 +97,7 @@ export default function OnboardingPage() {
           <button
             type="button"
             onClick={() => setStep(2)}
-            className="mt-4 h-11 w-full cursor-pointer rounded-[8px] bg-[#722F3E] px-4 text-sm font-semibold text-[#F4EFE6] transition-colors hover:bg-[#5E2532]"
+            className="mt-4 h-11 w-full cursor-pointer rounded-[8px] bg-[var(--rf-accent-secondary)] px-4 text-sm font-semibold text-[var(--rf-accent-on-secondary)] transition-colors hover:bg-[var(--rf-accent-secondary-hover)]"
           >
             Continuar
           </button>
@@ -120,8 +122,8 @@ export default function OnboardingPage() {
                 onClick={() => toggleFormat(kind)}
                 className={`flex min-h-[48px] w-full cursor-pointer items-center justify-between rounded-[8px] border px-4 text-left text-sm font-medium transition-colors ${
                   active
-                    ? "border-[#722F3E] bg-[#722F3E] text-[#F4EFE6]"
-                    : "border-[#2C221E]/20 bg-[#F4EFE6]/70 text-[#141514] hover:border-[#C8A46E]"
+                    ? "border-[var(--rf-border-secondary)] bg-[var(--rf-accent-secondary)] text-[var(--rf-accent-on-secondary)]"
+                    : "border-[var(--rf-border-subtle)] bg-[var(--rf-surface-canvas)] text-[var(--rf-text-heading)] hover:border-[var(--rf-border-accent)]"
                 }`}
               >
                 <span>{label}</span>
@@ -133,14 +135,14 @@ export default function OnboardingPage() {
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="h-11 cursor-pointer rounded-[8px] border border-[#2C221E]/20 bg-[#F4EFE6] px-4 text-sm font-semibold text-[#141514] transition-colors hover:border-[#C8A46E]"
+              className="h-11 cursor-pointer rounded-[8px] border border-[var(--rf-border-subtle)] bg-[var(--rf-surface-canvas)] px-4 text-sm font-semibold text-[var(--rf-text-heading)] transition-colors hover:border-[var(--rf-border-accent)]"
             >
               Voltar
             </button>
             <button
               type="button"
               onClick={() => setStep(3)}
-              className="h-11 flex-1 cursor-pointer rounded-[8px] bg-[#722F3E] px-4 text-sm font-semibold text-[#F4EFE6] transition-colors hover:bg-[#5E2532]"
+              className="h-11 flex-1 cursor-pointer rounded-[8px] bg-[var(--rf-accent-secondary)] px-4 text-sm font-semibold text-[var(--rf-accent-on-secondary)] transition-colors hover:bg-[var(--rf-accent-secondary-hover)]"
             >
               Continuar
             </button>
@@ -153,7 +155,7 @@ export default function OnboardingPage() {
           <div>
             <label
               htmlFor="onboarding-target"
-              className="block text-sm font-medium text-[#141514]"
+              className="block text-sm font-medium text-[var(--rf-text-heading)]"
             >
               Livros para ler no ano (opcional — sem cobrança punitiva)
             </label>
@@ -164,7 +166,7 @@ export default function OnboardingPage() {
               max={500}
               value={annualTarget}
               onChange={(e) => setAnnualTarget(e.target.value)}
-              className="mt-1.5 h-11 w-full rounded-[8px] border border-[#2C221E]/20 bg-[#F4EFE6]/70 px-3.5 text-sm text-[#141514] transition-all focus:border-[#C8A46E] focus:bg-[#FAF6F0] focus:outline-none focus:ring-2 focus:ring-[#C8A46E]/35"
+              className="mt-1.5 h-11 w-full rounded-[8px] border border-[var(--rf-border-subtle)] bg-[var(--rf-surface-canvas)] px-3.5 text-sm text-[var(--rf-text-heading)] transition-all focus:border-[var(--rf-border-accent)] focus:bg-[var(--rf-surface-elevated)] focus:outline-none focus:ring-2 focus:ring-[var(--rf-focus-ring-color)]"
             />
           </div>
 
@@ -173,7 +175,7 @@ export default function OnboardingPage() {
               type="button"
               disabled={isPending}
               onClick={() => finishOnboarding("/adicionar")}
-              className="h-11 w-full cursor-pointer rounded-[8px] bg-[#722F3E] px-4 text-sm font-semibold text-[#F4EFE6] transition-colors hover:bg-[#5E2532] disabled:opacity-60"
+              className="h-11 w-full cursor-pointer rounded-[8px] bg-[var(--rf-accent-secondary)] px-4 text-sm font-semibold text-[var(--rf-accent-on-secondary)] transition-colors hover:bg-[var(--rf-accent-secondary-hover)] disabled:opacity-60"
             >
               {isPending
                 ? "Salvando..."
@@ -183,7 +185,7 @@ export default function OnboardingPage() {
               type="button"
               disabled={isPending}
               onClick={() => finishOnboarding("/painel")}
-              className="h-11 w-full cursor-pointer rounded-[8px] border border-[#2C221E]/20 bg-[#F4EFE6] px-4 text-sm font-semibold text-[#141514] transition-colors hover:border-[#C8A46E]"
+              className="h-11 w-full cursor-pointer rounded-[8px] border border-[var(--rf-border-subtle)] bg-[var(--rf-surface-canvas)] px-4 text-sm font-semibold text-[var(--rf-text-heading)] transition-colors hover:border-[var(--rf-border-accent)]"
             >
               Ir direto para o Painel vazio
             </button>
