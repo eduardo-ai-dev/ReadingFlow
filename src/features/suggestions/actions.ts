@@ -3,11 +3,9 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  isDemoWorkspace,
-  requireAuthenticatedWorkspace,
-  saveUndoSnapshot,
-} from "@/server/store/memory-repository";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
+import { buildUndoSnapshotRecord } from "@/server/db/undo-manager";
+import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
 import { sanitizePlainText } from "@/server/security/sanitize";
 import {
   classifyBookDuplication,
@@ -33,6 +31,7 @@ import {
   clampPaperHsl,
   deriveSpineAccentHex,
 } from "@/features/catalog/spine-color-rules";
+import type { Edition, LibraryItem, WishlistItem, Work } from "@/lib/domain";
 
 export async function saveSuggestionToWishlistAction(
   rawInput: unknown
@@ -45,8 +44,8 @@ export async function saveSuggestionToWishlistAction(
     }
   | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = saveSuggestionToWishlistSchema.safeParse(rawInput);
@@ -67,6 +66,12 @@ export async function saveSuggestionToWishlistAction(
   const safeCoverUrl = normalizeSuggestionCoverUrl(data.coverUrl);
   const nowIso = new Date().toISOString();
 
+  const [works, editions, wishlist] = await Promise.all([
+    ctx.repo.getWorks(),
+    ctx.repo.getEditions(),
+    ctx.repo.getWishlist(),
+  ]);
+
   const dup = classifyBookDuplication(
     {
       isbn: normalizedIsbn,
@@ -74,35 +79,36 @@ export async function saveSuggestionToWishlistAction(
       primaryAuthor: cleanAuthor,
       language: "pt-BR",
     },
-    ws.editions,
-    ws.works
+    editions,
+    works
   );
 
   let workId: string;
+  let newWork: Work | undefined;
   if (dup.kind === "exact" || dup.kind === "probable") {
     workId = dup.workId;
   } else {
     workId = `work-${crypto.randomUUID()}`;
-    ws.works.push({
+    newWork = {
       id: workId,
-      ownerId: ws.profile.id,
+      ownerId: ctx.userId,
       title: cleanTitle,
       contributors: [{ name: cleanAuthor, role: "author" }],
       primaryGenre: cleanGenre,
       fingerprint: computeWorkFingerprint(cleanTitle, cleanAuthor, "pt-BR"),
       source: "open_library",
       createdAt: nowIso,
-    });
+    };
   }
 
   // Se já existe na lista de desejos ativa, retorna de forma idempotente
-  const existingWish = ws.wishlist.find(
+  const existingWish = wishlist.find(
     (w) => w.workId === workId && w.status === "wanted"
   );
   if (existingWish) {
     const existingEd = existingWish.editionId
-      ? ws.editions.find((e) => e.id === existingWish.editionId)
-      : ws.editions.find((e) => e.workId === workId);
+      ? editions.find((e) => e.id === existingWish.editionId)
+      : editions.find((e) => e.workId === workId);
     return {
       ok: true,
       wishId: existingWish.id,
@@ -124,22 +130,22 @@ export async function saveSuggestionToWishlistAction(
     };
   }
 
-  saveUndoSnapshot(ws, `Sugestão "${cleanTitle}" salva na Lista de Desejos`);
-
   let edition =
     dup.kind === "exact"
-      ? ws.editions.find((e) => e.id === dup.editionId)
-      : ws.editions.find((e) => e.workId === workId);
+      ? editions.find((e) => e.id === dup.editionId)
+      : editions.find((e) => e.workId === workId);
 
+  let newEdition: Edition | undefined;
+  let updateExistingCover = false;
   if (!edition) {
     const dims = estimateBookDimensions("paperback");
     const seed = normalizedIsbn ?? workId;
     const spineColor = clampPaperHsl(coverColor(seed));
     const spineAccent = deriveSpineAccentHex(spineColor, seed);
-    edition = {
+    newEdition = {
       id: `ed-${crypto.randomUUID()}`,
       workId,
-      ownerId: ws.profile.id,
+      ownerId: ctx.userId,
       isbn13: normalizedIsbn,
       title: cleanTitle,
       language: "pt-BR",
@@ -154,23 +160,47 @@ export async function saveSuggestionToWishlistAction(
       source: "open_library",
       createdAt: nowIso,
     };
-    ws.editions.push(edition);
+    edition = newEdition;
   } else if (safeCoverUrl && !edition.coverUrl) {
-    edition.coverUrl = safeCoverUrl;
+    edition = { ...edition, coverUrl: safeCoverUrl };
+    updateExistingCover = true;
   }
 
   const wishId = `wish-${crypto.randomUUID()}`;
-  ws.wishlist.push({
+  const newWishlist: WishlistItem = {
     id: wishId,
-    userId: ws.profile.id,
+    userId: ctx.userId,
     workId,
     editionId: edition.id,
     priority: data.priority,
-    currency: ws.profile.defaultCurrency,
+    currency: ctx.profile.defaultCurrency,
     status: "wanted",
     createdAt: nowIso,
+  };
+
+  const undo = buildUndoSnapshotRecord(
+    ctx.userId,
+    `Sugestão "${cleanTitle}" salva na Lista de Desejos`,
+    {
+      kind: "wishlist_add",
+      wishId,
+      createdWorkId: newWork?.id,
+      createdEditionId: newEdition?.id,
+    }
+  );
+
+  await ctx.repo.batchCreateCatalogEntry({
+    newWork,
+    newEdition,
+    newWishlist,
+    undo,
   });
 
+  if (updateExistingCover && safeCoverUrl) {
+    await ctx.repo.updateEdition(edition.id, { coverUrl: safeCoverUrl });
+  }
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return {
     ok: true,
@@ -197,8 +227,8 @@ export async function startReadingNewSuggestionAction(
 ): Promise<
   { ok: true; workId: string; readingId: string } | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = startReadingNewSuggestionSchema.safeParse(rawInput);
@@ -218,7 +248,17 @@ export async function startReadingNewSuggestionAction(
     : undefined;
   const safeCoverUrl = normalizeSuggestionCoverUrl(data.coverUrl);
   const nowIso = new Date().toISOString();
-  const todayYmd = formatDateInTimezone(nowIso, ws.profile.timezone);
+  const todayYmd = formatDateInTimezone(nowIso, ctx.profile.timezone);
+
+  const [works, editions, readings, items, shelves, wishlist] =
+    await Promise.all([
+      ctx.repo.getWorks(),
+      ctx.repo.getEditions(),
+      ctx.repo.getReadings(),
+      ctx.repo.getLibraryItems(),
+      ctx.repo.getShelves(),
+      ctx.repo.getWishlist(),
+    ]);
 
   const dup = classifyBookDuplication(
     {
@@ -227,8 +267,8 @@ export async function startReadingNewSuggestionAction(
       primaryAuthor: cleanAuthor,
       language: "pt-BR",
     },
-    ws.editions,
-    ws.works
+    editions,
+    works
   );
 
   const candidateWorkId =
@@ -238,8 +278,8 @@ export async function startReadingNewSuggestionAction(
 
   const check = canStartActiveReading(
     candidateWorkId,
-    ws.readings,
-    ws.profile.maxSimultaneousReadings
+    readings,
+    ctx.profile.maxSimultaneousReadings
   );
   if (!check.allowed) {
     return {
@@ -247,42 +287,43 @@ export async function startReadingNewSuggestionAction(
       error:
         check.reason === "already_active_for_work"
           ? "Já existe uma leitura em andamento para esta obra."
-          : `Limite de ${ws.profile.maxSimultaneousReadings} leituras simultâneas atingido.`,
+          : `Limite de ${ctx.profile.maxSimultaneousReadings} leituras simultâneas atingido.`,
     };
   }
 
-  saveUndoSnapshot(ws, `Início de leitura da sugestão "${cleanTitle}"`);
-
   let workId = candidateWorkId;
+  let newWork: Work | undefined;
   if (dup.kind === "distinct") {
-    ws.works.push({
+    newWork = {
       id: workId,
-      ownerId: ws.profile.id,
+      ownerId: ctx.userId,
       title: cleanTitle,
       contributors: [{ name: cleanAuthor, role: "author" }],
       primaryGenre: cleanGenre,
       fingerprint: computeWorkFingerprint(cleanTitle, cleanAuthor, "pt-BR"),
       source: "open_library",
       createdAt: nowIso,
-    });
+    };
   } else {
     workId = dup.workId;
   }
 
   let edition =
     dup.kind === "exact"
-      ? ws.editions.find((e) => e.id === dup.editionId)
-      : ws.editions.find((e) => e.workId === workId);
+      ? editions.find((e) => e.id === dup.editionId)
+      : editions.find((e) => e.workId === workId);
 
+  let newEdition: Edition | undefined;
+  let updateExistingCover = false;
   if (!edition) {
     const dims = estimateBookDimensions("paperback");
     const seed = normalizedIsbn ?? workId;
     const spineColor = clampPaperHsl(coverColor(seed));
     const spineAccent = deriveSpineAccentHex(spineColor, seed);
-    edition = {
+    newEdition = {
       id: `ed-${crypto.randomUUID()}`,
       workId,
-      ownerId: ws.profile.id,
+      ownerId: ctx.userId,
       isbn13: normalizedIsbn,
       title: cleanTitle,
       language: "pt-BR",
@@ -297,45 +338,37 @@ export async function startReadingNewSuggestionAction(
       source: "open_library",
       createdAt: nowIso,
     };
-    ws.editions.push(edition);
+    edition = newEdition;
   } else if (safeCoverUrl && !edition.coverUrl) {
-    edition.coverUrl = safeCoverUrl;
+    edition = { ...edition, coverUrl: safeCoverUrl };
+    updateExistingCover = true;
   }
 
-  let libraryItem = ws.items.find((it) => it.editionId === edition.id);
+  let libraryItem = items.find((it) => it.editionId === edition.id);
+  let newItem: LibraryItem | undefined;
   if (!libraryItem) {
     const physicalShelf =
-      ws.shelves.find((s) => s.kind === "physical") ?? ws.shelves[0]!;
-    const createdItem = {
+      shelves.find((s) => s.kind === "physical") ?? shelves[0]!;
+    newItem = {
       id: `item-${crypto.randomUUID()}`,
-      userId: ws.profile.id,
+      userId: ctx.userId,
       editionId: edition.id,
       shelfId: physicalShelf.id,
-      shelfPosition: ws.items.filter((it) => it.shelfId === physicalShelf.id)
+      shelfPosition: items.filter((it) => it.shelfId === physicalShelf.id)
         .length,
-      status: "owned" as const,
-      currency: ws.profile.defaultCurrency,
+      status: "owned",
+      currency: ctx.profile.defaultCurrency,
       acquiredOn: todayYmd,
       createdAt: nowIso,
     };
-    ws.items.push(createdItem);
-    libraryItem = createdItem;
-  }
-
-  // Se havia desejo ativo da mesma obra, marca como comprado
-  const existingWish = ws.wishlist.find(
-    (w) => w.workId === workId && w.status === "wanted"
-  );
-  if (existingWish) {
-    existingWish.status = "purchased";
-    existingWish.resolvedAt = nowIso;
+    libraryItem = newItem;
   }
 
   const progressUnit = edition.pages ? "pages" : "percent";
   const progressTotal = progressUnit === "pages" ? edition.pages : 100;
   const reading = startRereadRecord({
     newId: `read-${crypto.randomUUID()}`,
-    userId: ws.profile.id,
+    userId: ctx.userId,
     workId,
     editionId: edition.id,
     libraryItemId: libraryItem.id,
@@ -346,7 +379,55 @@ export async function startReadingNewSuggestionAction(
     nowIso,
   });
 
-  ws.readings.push(reading);
+  const undo = buildUndoSnapshotRecord(
+    ctx.userId,
+    `Início de leitura da sugestão "${cleanTitle}"`,
+    {
+      kind: "add_book",
+      createdWorkId: newWork?.id,
+      createdEditionId: newEdition?.id,
+      createdItemId: newItem?.id,
+      createdReadingId: reading.id,
+    }
+  );
+
+  await ctx.repo.batchCreateCatalogEntry({
+    newWork,
+    newEdition,
+    newItem: newItem
+      ? {
+          item: newItem,
+          cover: {
+            coverUrl: edition.coverUrl ?? null,
+            coverSource: edition.coverSource ?? null,
+            coverLocked: Boolean(edition.coverLocked),
+            coverSelectedAt: edition.coverSelectedAt ?? null,
+            spineColor: edition.coverColor ?? null,
+            spineAccent: edition.coverAccentColor ?? null,
+          },
+        }
+      : undefined,
+    newReading: reading,
+    undo,
+  });
+
+  if (updateExistingCover && safeCoverUrl) {
+    await ctx.repo.updateEdition(edition.id, { coverUrl: safeCoverUrl });
+  }
+
+  // Se havia desejo ativo da mesma obra, marca como comprado
+  const existingWish = wishlist.find(
+    (w) => w.workId === workId && w.status === "wanted"
+  );
+  if (existingWish) {
+    await ctx.repo.updateWishlistItem(existingWish.id, {
+      status: "purchased",
+      resolvedAt: nowIso,
+      libraryItemId: libraryItem.id,
+    });
+  }
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true, workId, readingId: reading.id };
 }

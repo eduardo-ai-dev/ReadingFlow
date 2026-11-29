@@ -1,9 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { DEMO_READONLY_CODE, DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  getAuthenticatedWorkspace,
-  isDemoWorkspace,
-} from "@/server/store/memory-repository";
+import { getAuthenticatedRequestContext } from "@/server/db/request-context";
 import { getServerEnv } from "@/lib/env";
 import { checkSlidingRateLimit } from "@/server/security/sanitize";
 import {
@@ -19,14 +16,14 @@ import { computeWorkFingerprint } from "@/features/catalog/rules";
 import { normalizeToIsbn13 } from "@/lib/isbn";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const ws = await getAuthenticatedWorkspace();
-  if (!ws) {
+  const ctx = await getAuthenticatedRequestContext();
+  if (!ctx) {
     return NextResponse.json(
       { ok: false, error: "Não autenticado." },
       { status: 401 }
     );
   }
-  if (isDemoWorkspace(ws)) {
+  if (ctx.isDemo) {
     return NextResponse.json(
       { ok: false, error: DEMO_READONLY_ERROR, code: DEMO_READONLY_CODE },
       { status: 403, headers: { "Cache-Control": "private, no-store" } }
@@ -52,7 +49,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const env = getServerEnv();
   const rl = checkSlidingRateLimit(
-    `book-suggestions:${ws.profile.id}`,
+    `book-suggestions:${ctx.userId}`,
     env.RATE_LIMIT_MAX_PER_MINUTE
   );
   if (!rl.allowed) {
@@ -69,15 +66,25 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const worksById = new Map(ws.works.map((w) => [w.id, w]));
-  const editionsById = new Map(ws.editions.map((e) => [e.id, e]));
+  const [works, editions, libraryItems, readings, wishlist] = await Promise.all(
+    [
+      ctx.repo.getWorks(),
+      ctx.repo.getEditions(),
+      ctx.repo.getLibraryItems(),
+      ctx.repo.getReadings(),
+      ctx.repo.getWishlist(),
+    ]
+  );
+
+  const worksById = new Map(works.map((w) => [w.id, w]));
+  const editionsById = new Map(editions.map((e) => [e.id, e]));
 
   // Conjuntos de obras/ISBNs já no acervo do usuário (excluídas estritamente do modo Novos Livros)
   const ownedWorkIds = new Set<string>();
   const ownedIsbn13s = new Set<string>();
   const ownedFingerprints = new Set<string>();
 
-  for (const item of ws.items) {
+  for (const item of libraryItems) {
     const ed = editionsById.get(item.editionId);
     if (!ed) continue;
     ownedWorkIds.add(ed.workId);
@@ -90,7 +97,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       if (n) ownedIsbn13s.add(n);
     }
   }
-  for (const reading of ws.readings) {
+  for (const reading of readings) {
     ownedWorkIds.add(reading.workId);
   }
   for (const workId of ownedWorkIds) {
@@ -101,7 +108,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       work.contributors.find((c) => c.role === "author")?.name ?? "";
     ownedFingerprints.add(computeWorkFingerprint(work.title, author, "pt-BR"));
   }
-  for (const ed of ws.editions) {
+  for (const ed of editions) {
     if (!ownedWorkIds.has(ed.workId)) continue;
     if (ed.isbn13) {
       const n = normalizeToIsbn13(ed.isbn13);
@@ -116,7 +123,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // Conjuntos de obras na Lista de Desejos ativa (para marcar como "Já nos desejos")
   const wishlistIsbn13s = new Set<string>();
   const wishlistFingerprints = new Set<string>();
-  for (const wish of ws.wishlist) {
+  for (const wish of wishlist) {
     if (wish.status !== "wanted") continue;
     const work = worksById.get(wish.workId);
     if (work) {
@@ -136,7 +143,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const ownedGenres = [
     ...new Set(
-      ws.works
+      works
         .filter((w) => ownedWorkIds.has(w.id))
         .map((w) => w.primaryGenre?.trim() ?? "")
         .filter((g) => g.length >= 3)
