@@ -815,7 +815,7 @@ export function FocusReadingSessionClient({
               Voltar para Leitura
             </Link>
           </div>
-          <h1 className="rf-title-h1 text-2xl sm:text-3xl text-[var(--rf-text-primary)] dark:text-[var(--rf-accent-on-secondary)]">
+          <h1 className="rf-title-h1 text-2xl sm:text-3xl text-[var(--rf-text-heading)]">
             Sessão de Leitura
           </h1>
         </div>
