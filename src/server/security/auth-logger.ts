@@ -17,7 +17,14 @@ export type AuthAuditEventType =
   | "magic_link_requested"
   | "confirmation_resent"
   | "lockout_alert_dispatched"
-  | "account_unlocked";
+  | "account_unlocked"
+  | "access_auth_success"
+  | "access_auth_failed"
+  | "access_allowlist_denied"
+  | "access_misconfigured"
+  | "access_dev_mock_blocked"
+  | "access_session_rotated"
+  | "access_logout";
 
 export interface AuthAuditLogEntry {
   timestamp: string;
@@ -35,13 +42,16 @@ export interface AuthAuditLogEntry {
 }
 
 const SENSITIVE_KEY_PATTERN =
-  /password|passwd|pwd|secret|token|authorization|cookie|apikey|api_key|passphrase|credential|email|body|raw_body|form_data/i;
+  /password|passwd|pwd|secret|token|authorization|cookie|apikey|api_key|passphrase|credential|email|body|raw_body|form_data|jwt|cf_authorization|cf-access-jwt-assertion|assertion/i;
 
 const EMAIL_VALUE_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const BEARER_VALUE_PATTERN = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
+const JWT_VALUE_PATTERN =
+  /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g;
 
 function sanitizeLogString(val: string): string {
   return val
+    .replace(JWT_VALUE_PATTERN, "[REDACTED_JWT]")
     .replace(EMAIL_VALUE_PATTERN, "[REDACTED_EMAIL]")
     .replace(BEARER_VALUE_PATTERN, "Bearer [REDACTED]")
     .slice(0, 240);
@@ -199,7 +209,11 @@ export function logAuthEvent(params: {
       params.event === "lockout_started" ||
       params.event === "lockout_blocked" ||
       params.event === "attack_mode_triggered" ||
-      params.event === "captcha_failed"
+      params.event === "captcha_failed" ||
+      params.event === "access_auth_failed" ||
+      params.event === "access_allowlist_denied" ||
+      params.event === "access_misconfigured" ||
+      params.event === "access_dev_mock_blocked"
         ? "warn"
         : "info",
     service: "readingflow-auth",
@@ -233,7 +247,15 @@ export function logAuthEvent(params: {
     process.env.AUTH_LOG_STDOUT === "1" ||
     (process.env.NODE_ENV !== "test" && !process.env.VITEST)
   ) {
-    process.stdout.write(`${serialized}\n`);
+    if (
+      typeof process !== "undefined" &&
+      process.stdout &&
+      typeof process.stdout.write === "function"
+    ) {
+      process.stdout.write(`${serialized}\n`);
+    } else {
+      console.log(serialized);
+    }
   }
 
   return entry;
