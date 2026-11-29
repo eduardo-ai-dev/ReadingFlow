@@ -37,6 +37,7 @@ import {
 } from "@/lib/themes/themes.config";
 import { formatDateInTimezone, shiftYmdDays } from "@/lib/dates";
 import { createLiveCatalogPipeline } from "@/server/catalog/providers";
+import { deleteUploadedCoversForEdition } from "@/server/store/uploaded-covers";
 import {
   ormFindSession,
   ormFindUserByEmail,
@@ -1137,9 +1138,9 @@ export function deleteEditionUploadedCovers(
   ws: UserWorkspaceData,
   editionId: string
 ): number {
-  if (!ws.uploadedCovers) return 0;
+  let removed = deleteUploadedCoversForEdition(ws.profile.id, editionId);
+  if (!ws.uploadedCovers) return removed;
   const prefix = `${ws.profile.id}/${editionId}/`;
-  let removed = 0;
   for (const key of Object.keys(ws.uploadedCovers)) {
     if (key.startsWith(prefix)) {
       delete ws.uploadedCovers[key];
@@ -1463,6 +1464,16 @@ export function invalidateUserWorkspaceCache(userId: string): void {
       workspaceQueryCache.delete(key);
     }
   }
+}
+
+/**
+ * Remove o snapshot legado em memória do usuário para que módulos ainda em migração
+ * reidratem os dados recém-gravados no D1. Removido ao concluir a migração dos 9 módulos.
+ */
+export function evictLegacyMemoryUser(userId: string): void {
+  invalidateUserWorkspaceCache(userId);
+  const store = getMemoryStore();
+  store.usersById.delete(userId);
 }
 
 /**

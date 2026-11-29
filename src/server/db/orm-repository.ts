@@ -2099,6 +2099,525 @@ export async function ormGetBookDetailById(
   };
 }
 
+export async function ormFindEditionByIsbn(
+  userId: string,
+  isbn13: string
+): Promise<{ edition: Edition; work: Work | null } | null> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const db = getOrmDb();
+  const rows = await db
+    .select()
+    .from(editionsTable)
+    .where(
+      and(
+        eq(editionsTable.userId, safeUserId),
+        eq(editionsTable.isbn13, isbn13)
+      )
+    );
+  const r = rows[0];
+  if (!r) return null;
+  const work = await ormGetWorkById(r.workId, safeUserId);
+  return {
+    edition: {
+      id: r.id,
+      workId: r.workId,
+      ownerId: r.userId,
+      isbn13: r.isbn13 ?? undefined,
+      isbn10: r.isbn10 ?? undefined,
+      title: r.title,
+      subtitle: r.subtitle ?? undefined,
+      publisher: r.publisher ?? undefined,
+      language: r.language ?? "pt-BR",
+      format: r.format as BookFormat,
+      pages: r.pages ?? undefined,
+      durationSeconds: r.durationSeconds ?? undefined,
+      publishedOn: r.publishedOn ?? undefined,
+      editionLabel: r.editionLabel ?? undefined,
+      heightMm: r.heightMm ?? undefined,
+      widthMm: r.widthMm ?? undefined,
+      thicknessMm: r.thicknessMm ?? undefined,
+      coverUrl: r.coverUrl ?? undefined,
+      coverSource: (r.coverSource as Edition["coverSource"]) ?? null,
+      coverLocked: Boolean(r.coverLocked),
+      coverSelectedAt: r.coverSelectedAt ?? undefined,
+      coverColor: r.coverColor ?? undefined,
+      coverAccentColor: r.coverAccentColor ?? undefined,
+      contributors: JSON.parse(r.contributorsJson || "[]") as Contributor[],
+      source: (r.source as Edition["source"]) ?? "manual",
+      createdAt: r.createdAt,
+    },
+    work,
+  };
+}
+
+export async function ormBatchCreateCatalogEntry(params: {
+  userId: string;
+  newWork?: Work;
+  newEdition?: Edition;
+  newItem?: {
+    item: LibraryItem;
+    cover?: {
+      coverUrl?: string | null;
+      coverSource?: string | null;
+      coverLocked?: boolean;
+      coverSelectedAt?: string | null;
+      spineColor?: string | null;
+      spineAccent?: string | null;
+    };
+  };
+  newWishlist?: WishlistItem;
+  newReading?: Reading;
+  undo?: UndoSnapshotRecord;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [];
+
+  if (params.newWork) {
+    const w = params.newWork;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO works (
+            id, user_id, title, original_title, original_language, contributors_json,
+            first_published_year, primary_genre, description, fingerprint, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          w.id,
+          safeUserId,
+          w.title,
+          w.originalTitle ?? null,
+          w.originalLanguage ?? "pt-BR",
+          JSON.stringify(w.contributors),
+          w.firstPublishedYear ?? null,
+          w.primaryGenre ?? null,
+          w.description ?? null,
+          w.fingerprint,
+          w.source,
+          w.createdAt
+        )
+    );
+  }
+
+  if (params.newEdition) {
+    const ed = params.newEdition;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO editions (
+            id, work_id, user_id, isbn13, isbn10, title, subtitle, publisher, format,
+            pages, duration_seconds, published_on, edition_label, height_mm, width_mm, thickness_mm,
+            cover_url, cover_source, cover_locked, cover_selected_at, cover_color, spine_accent,
+            contributors_json, language, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          ed.id,
+          ed.workId,
+          safeUserId,
+          ed.isbn13 ?? null,
+          ed.isbn10 ?? null,
+          ed.title,
+          ed.subtitle ?? null,
+          ed.publisher ?? null,
+          ed.format,
+          ed.pages ?? null,
+          ed.durationSeconds ?? null,
+          ed.publishedOn ?? null,
+          ed.editionLabel ?? null,
+          ed.heightMm ?? null,
+          ed.widthMm ?? null,
+          ed.thicknessMm ?? null,
+          ed.coverUrl ?? null,
+          ed.coverSource ?? null,
+          ed.coverLocked ? 1 : 0,
+          ed.coverSelectedAt ?? null,
+          ed.coverColor ?? null,
+          ed.coverAccentColor ?? null,
+          JSON.stringify(ed.contributors),
+          ed.language,
+          ed.source ?? "manual",
+          ed.createdAt
+        )
+    );
+  }
+
+  if (params.newWishlist) {
+    const wish = params.newWishlist;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO wishlist (
+            id, user_id, work_id, edition_id, priority, target_price, currency,
+            where_to_buy, notes, status, resolved_at, library_item_id, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          wish.id,
+          safeUserId,
+          wish.workId,
+          wish.editionId ?? null,
+          wish.priority,
+          wish.targetPrice ?? null,
+          wish.currency,
+          wish.whereToBuy ?? null,
+          wish.notes ?? null,
+          wish.status,
+          wish.resolvedAt ?? null,
+          wish.libraryItemId ?? null,
+          wish.createdAt
+        )
+    );
+  }
+
+  if (params.newItem) {
+    const { item, cover } = params.newItem;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO library_items (
+            id, user_id, edition_id, shelf_id, shelf_position, status, price_paid, currency,
+            acquired_on, store, condition, notes, import_batch_id, favorite,
+            cover_url, cover_source, cover_locked, cover_selected_at, spine_color, spine_accent, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          item.id,
+          safeUserId,
+          item.editionId,
+          item.shelfId,
+          item.shelfPosition,
+          item.status,
+          item.pricePaid ?? null,
+          item.currency,
+          item.acquiredOn ?? null,
+          item.store ?? null,
+          item.condition ?? null,
+          item.notes ?? null,
+          item.importBatchId ?? null,
+          cover?.coverUrl ?? null,
+          cover?.coverSource ?? null,
+          cover?.coverLocked ? 1 : 0,
+          cover?.coverSelectedAt ?? null,
+          cover?.spineColor ?? null,
+          cover?.spineAccent ?? null,
+          item.createdAt
+        )
+    );
+  }
+
+  if (params.newReading) {
+    const r = params.newReading;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO readings (
+            id, user_id, work_id, edition_id, library_item_id, format, status,
+            started_on, finished_on, progress_unit, progress_value, progress_total,
+            daily_logs_json, counts_for_goals, notes, abandon_reason, import_batch_id,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          r.id,
+          safeUserId,
+          r.workId,
+          r.editionId ?? null,
+          r.libraryItemId ?? null,
+          r.format,
+          r.status,
+          r.startedOn ?? null,
+          r.finishedOn ?? null,
+          r.progressUnit,
+          r.progressValue,
+          r.progressTotal ?? null,
+          JSON.stringify(r.dailyLogs ?? []),
+          r.countsForGoals ? 1 : 0,
+          r.notes ?? null,
+          r.abandonReason ?? null,
+          r.importBatchId ?? null,
+          r.createdAt,
+          r.updatedAt
+        )
+    );
+  }
+
+  if (params.undo) {
+    const u = params.undo;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             id = excluded.id,
+             label = excluded.label,
+             payload_json = excluded.payload_json,
+             created_at_ms = excluded.created_at_ms,
+             expires_at_ms = excluded.expires_at_ms`
+        )
+        .bind(
+          safeUserId,
+          u.id,
+          u.label,
+          u.payloadJson,
+          u.createdAtMs,
+          u.expiresAtMs
+        )
+    );
+  }
+
+  if (stmts.length > 0) {
+    await d1.batch(stmts);
+  }
+}
+
+export async function ormBatchUpdateBookMetadata(params: {
+  userId: string;
+  work: Work;
+  edition: Edition;
+  coverChanged: boolean;
+  item?: LibraryItem;
+  affectedEditionItemIds?: string[];
+  updatedReadings?: Reading[];
+  undo?: UndoSnapshotRecord;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [];
+
+  const w = params.work;
+  stmts.push(
+    d1
+      .prepare(
+        `UPDATE works SET title = ?, primary_genre = ?, description = ?, contributors_json = ?, fingerprint = ?
+         WHERE id = ? AND user_id = ?`
+      )
+      .bind(
+        w.title,
+        w.primaryGenre ?? null,
+        w.description ?? null,
+        JSON.stringify(w.contributors),
+        w.fingerprint,
+        w.id,
+        safeUserId
+      )
+  );
+
+  const ed = params.edition;
+  stmts.push(
+    d1
+      .prepare(
+        `UPDATE editions SET isbn13 = ?, isbn10 = ?, title = ?, publisher = ?, format = ?,
+         pages = ?, duration_seconds = ?, height_mm = ?, thickness_mm = ?,
+         cover_url = ?, cover_source = ?, cover_locked = ?, cover_selected_at = ?,
+         cover_color = ?, spine_accent = ?, contributors_json = ?
+         WHERE id = ? AND user_id = ?`
+      )
+      .bind(
+        ed.isbn13 ?? null,
+        ed.isbn10 ?? null,
+        ed.title,
+        ed.publisher ?? null,
+        ed.format,
+        ed.pages ?? null,
+        ed.durationSeconds ?? null,
+        ed.heightMm ?? null,
+        ed.thicknessMm ?? null,
+        ed.coverUrl ?? null,
+        ed.coverSource ?? null,
+        ed.coverLocked ? 1 : 0,
+        ed.coverSelectedAt ?? null,
+        ed.coverColor ?? null,
+        ed.coverAccentColor ?? null,
+        JSON.stringify(ed.contributors),
+        ed.id,
+        safeUserId
+      )
+  );
+
+  if (params.coverChanged && params.affectedEditionItemIds) {
+    for (const itemId of params.affectedEditionItemIds) {
+      stmts.push(
+        d1
+          .prepare(
+            `UPDATE library_items SET cover_url = ?, cover_source = ?, cover_locked = ?,
+             cover_selected_at = ?, spine_color = ?, spine_accent = ?
+             WHERE id = ? AND user_id = ?`
+          )
+          .bind(
+            ed.coverUrl ?? null,
+            ed.coverSource ?? null,
+            ed.coverLocked ? 1 : 0,
+            ed.coverSelectedAt ?? null,
+            ed.coverColor ?? null,
+            ed.coverAccentColor ?? null,
+            itemId,
+            safeUserId
+          )
+      );
+    }
+  }
+
+  if (params.item) {
+    const it = params.item;
+    stmts.push(
+      d1
+        .prepare(
+          `UPDATE library_items SET shelf_id = ?, acquired_on = ?, price_paid = ?, store = ?, notes = ?
+           WHERE id = ? AND user_id = ?`
+        )
+        .bind(
+          it.shelfId,
+          it.acquiredOn ?? null,
+          it.pricePaid ?? null,
+          it.store ?? null,
+          it.notes ?? null,
+          it.id,
+          safeUserId
+        )
+    );
+  }
+
+  if (params.updatedReadings) {
+    for (const r of params.updatedReadings) {
+      stmts.push(
+        d1
+          .prepare(
+            `UPDATE readings SET progress_total = ?, progress_value = ?, updated_at = ?
+             WHERE id = ? AND user_id = ?`
+          )
+          .bind(
+            r.progressTotal ?? null,
+            r.progressValue,
+            r.updatedAt,
+            r.id,
+            safeUserId
+          )
+      );
+    }
+  }
+
+  if (params.undo) {
+    const u = params.undo;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             id = excluded.id,
+             label = excluded.label,
+             payload_json = excluded.payload_json,
+             created_at_ms = excluded.created_at_ms,
+             expires_at_ms = excluded.expires_at_ms`
+        )
+        .bind(
+          safeUserId,
+          u.id,
+          u.label,
+          u.payloadJson,
+          u.createdAtMs,
+          u.expiresAtMs
+        )
+    );
+  }
+
+  await d1.batch(stmts);
+}
+
+export async function ormBatchUpdateEditionCovers(params: {
+  userId: string;
+  editions: Edition[];
+  itemCoverUpdates: Array<{
+    itemId: string;
+    coverUrl: string | null;
+    coverSource: string | null;
+    coverLocked: boolean;
+    coverSelectedAt: string | null;
+    spineColor: string | null;
+    spineAccent: string | null;
+  }>;
+  undo?: UndoSnapshotRecord;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [];
+
+  for (const ed of params.editions) {
+    stmts.push(
+      d1
+        .prepare(
+          `UPDATE editions SET cover_url = ?, cover_source = ?, cover_locked = ?,
+           cover_selected_at = ?, cover_color = ?, spine_accent = ?, pages = ?
+           WHERE id = ? AND user_id = ?`
+        )
+        .bind(
+          ed.coverUrl ?? null,
+          ed.coverSource ?? null,
+          ed.coverLocked ? 1 : 0,
+          ed.coverSelectedAt ?? null,
+          ed.coverColor ?? null,
+          ed.coverAccentColor ?? null,
+          ed.pages ?? null,
+          ed.id,
+          safeUserId
+        )
+    );
+  }
+
+  for (const upd of params.itemCoverUpdates) {
+    stmts.push(
+      d1
+        .prepare(
+          `UPDATE library_items SET cover_url = ?, cover_source = ?, cover_locked = ?,
+           cover_selected_at = ?, spine_color = ?, spine_accent = ?
+           WHERE id = ? AND user_id = ?`
+        )
+        .bind(
+          upd.coverUrl,
+          upd.coverSource,
+          upd.coverLocked ? 1 : 0,
+          upd.coverSelectedAt,
+          upd.spineColor,
+          upd.spineAccent,
+          upd.itemId,
+          safeUserId
+        )
+    );
+  }
+
+  if (params.undo) {
+    const u = params.undo;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             id = excluded.id,
+             label = excluded.label,
+             payload_json = excluded.payload_json,
+             created_at_ms = excluded.created_at_ms,
+             expires_at_ms = excluded.expires_at_ms`
+        )
+        .bind(
+          safeUserId,
+          u.id,
+          u.label,
+          u.payloadJson,
+          u.createdAtMs,
+          u.expiresAtMs
+        )
+    );
+  }
+
+  if (stmts.length > 0) {
+    await d1.batch(stmts);
+  }
+}
+
 /**
  * Fábrica de repositório D1 estritamente escopada a um único `userId` (`repo(userId)`).
  * Toda leitura e mutação fixa o `userId` no servidor, bloqueando acesso cruzado entre contas.
@@ -2206,6 +2725,16 @@ export function createUserRepository(rawUserId: string) {
       ormUpdateImportJobStatus(jobId, userId, status),
 
     getBookDetailById: (id: string) => ormGetBookDetailById(userId, id),
+    findEditionByIsbn: (isbn13: string) => ormFindEditionByIsbn(userId, isbn13),
+    batchCreateCatalogEntry: (
+      params: Omit<Parameters<typeof ormBatchCreateCatalogEntry>[0], "userId">
+    ) => ormBatchCreateCatalogEntry({ ...params, userId }),
+    batchUpdateBookMetadata: (
+      params: Omit<Parameters<typeof ormBatchUpdateBookMetadata>[0], "userId">
+    ) => ormBatchUpdateBookMetadata({ ...params, userId }),
+    batchUpdateEditionCovers: (
+      params: Omit<Parameters<typeof ormBatchUpdateEditionCovers>[0], "userId">
+    ) => ormBatchUpdateEditionCovers({ ...params, userId }),
     loadWorkspace: () => ormLoadUserWorkspace(userId),
   };
 }

@@ -3,15 +3,14 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
+import { buildUndoSnapshotRecord } from "@/server/db/undo-manager";
+import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
 import {
-  deleteEditionUploadedCovers,
-  getCatalogPipelineForWorkspace,
-  invalidateUserWorkspaceCache,
-  isDemoWorkspace,
-  requireAuthenticatedWorkspace,
-  saveUndoSnapshot,
-  saveUserUploadedCover,
-} from "@/server/store/memory-repository";
+  deleteUploadedCoversForEdition,
+  saveUploadedCoverForUser,
+} from "@/server/store/uploaded-covers";
+import { createLiveCatalogPipeline } from "@/server/catalog/providers";
 import { canAutoUpdateEditionCover } from "@/features/catalog/cover-url";
 import {
   addBookSchema,
@@ -43,7 +42,15 @@ import {
   deriveSpineAccentHex,
 } from "@/features/catalog/spine-color-rules";
 import { coverColor } from "@/lib/cover-color";
-import type { BookCoverSource, Contributor, Edition } from "@/lib/domain";
+import type {
+  BookCoverSource,
+  Contributor,
+  Edition,
+  LibraryItem,
+  Reading,
+  WishlistItem,
+  Work,
+} from "@/lib/domain";
 
 function inferCoverSourceFromUrl(
   url: string,
@@ -74,8 +81,8 @@ export async function lookupBookByIsbnAction(rawInput: {
 }): Promise<
   { ok: true; result: CatalogLookupResult } | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = isbnLookupSchema.safeParse(rawInput);
@@ -86,7 +93,7 @@ export async function lookupBookByIsbnAction(rawInput: {
     };
   }
 
-  const rl = checkSlidingRateLimit(`isbn:${ws.profile.id}`, 30);
+  const rl = checkSlidingRateLimit(`isbn:${ctx.userId}`, 30);
   if (!rl.allowed) {
     return {
       ok: false,
@@ -99,7 +106,29 @@ export async function lookupBookByIsbnAction(rawInput: {
     return { ok: false, error: ptBR.validation.invalidIsbn };
   }
 
-  const pipeline = getCatalogPipelineForWorkspace(ws);
+  const pipeline = createLiveCatalogPipeline(async (isbn13) => {
+    const match = await ctx.repo.findEditionByIsbn(isbn13);
+    if (!match) return null;
+    const { edition: ed, work } = match;
+    return {
+      isbn13,
+      title: ed.title,
+      subtitle: ed.subtitle,
+      authors: ed.contributors
+        .filter((c) => c.role === "author")
+        .map((c) => c.name),
+      publisher: ed.publisher,
+      pages: ed.pages,
+      publishedYear: work?.firstPublishedYear,
+      description: work?.description,
+      coverUrl: ed.coverUrl,
+      heightMm: ed.heightMm,
+      widthMm: ed.widthMm,
+      language: ed.language,
+      source: ed.source === "import" ? "manual" : ed.source,
+    };
+  });
+
   const result = await pipeline.lookupByIsbn(normalized);
   if (result.status === "invalid_isbn") {
     return { ok: false, error: ptBR.validation.invalidIsbn };
@@ -155,8 +184,8 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
       };
     }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = addBookSchema.safeParse(rawInput);
@@ -167,7 +196,7 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
     };
   }
 
-  return withUserCatalogLock(ws.profile.id, async () => {
+  return withUserCatalogLock(ctx.userId, async () => {
     const data = parsed.data;
     let normalizedIsbn: string | undefined;
     if (data.isbn && data.isbn.trim().length > 0) {
@@ -213,6 +242,16 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
       };
     }
 
+    const [works, editions, items, shelves, readings] = await Promise.all([
+      ctx.repo.getWorks(),
+      ctx.repo.getEditions(),
+      ctx.repo.getLibraryItems(),
+      data.addToWishlistOnly ? Promise.resolve([]) : ctx.repo.getShelves(),
+      data.startReadingImmediately
+        ? ctx.repo.getReadings()
+        : Promise.resolve([]),
+    ]);
+
     const dup = classifyBookDuplication(
       {
         isbn: normalizedIsbn,
@@ -220,8 +259,8 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
         primaryAuthor: cleanAuthor,
         language: data.language,
       },
-      ws.editions,
-      ws.works
+      editions,
+      works
     );
 
     if (
@@ -230,11 +269,9 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
       !data.addToWishlistOnly
     ) {
       const workEditionIds = new Set(
-        ws.editions.filter((e) => e.workId === dup.workId).map((e) => e.id)
+        editions.filter((e) => e.workId === dup.workId).map((e) => e.id)
       );
-      const alreadyOwned = ws.items.some((it) =>
-        workEditionIds.has(it.editionId)
-      );
+      const alreadyOwned = items.some((it) => workEditionIds.has(it.editionId));
       if (alreadyOwned) {
         return {
           ok: false,
@@ -250,8 +287,6 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
       }
     }
 
-    saveUndoSnapshot(ws, `Cadastro de "${cleanTitle}"`);
-
     const nowIso = new Date().toISOString();
     const contributors: Contributor[] = [{ name: cleanAuthor, role: "author" }];
     if (cleanTranslator) {
@@ -262,13 +297,14 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
     }
 
     let workId: string;
+    let newWork: Work | undefined;
     if (dup.kind === "exact" || dup.kind === "probable") {
       workId = dup.workId;
     } else {
       workId = `work-${crypto.randomUUID()}`;
-      ws.works.push({
+      newWork = {
         id: workId,
-        ownerId: ws.profile.id,
+        ownerId: ctx.userId,
         title: cleanTitle,
         firstPublishedYear: data.publishedYear,
         primaryGenre: cleanGenre,
@@ -281,7 +317,7 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
         ),
         source: "manual",
         createdAt: nowIso,
-      });
+      };
     }
 
     const dims = estimateBookDimensions(data.format, data.pages, {
@@ -290,13 +326,20 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
     });
 
     let editionId: string;
+    let newEdition: Edition | undefined;
+    let savedEdition: Edition | undefined;
     if (dup.kind === "exact") {
       editionId = dup.editionId;
+      savedEdition = editions.find((e) => e.id === editionId);
     } else {
       editionId = `ed-${crypto.randomUUID()}`;
       let persistedCoverUrl = safeCoverUrl;
       if (safeCoverUrl?.startsWith("data:")) {
-        const stored = saveUserUploadedCover(ws, editionId, safeCoverUrl);
+        const stored = saveUploadedCoverForUser(
+          ctx.userId,
+          editionId,
+          safeCoverUrl
+        );
         if (stored) {
           persistedCoverUrl = stored.routeUrl;
         }
@@ -305,10 +348,10 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
         ? null
         : inferCoverSourceFromUrl(persistedCoverUrl, data.coverSource);
       const hasExplicitCover = Boolean(persistedCoverUrl);
-      const newEdition: Edition = {
+      newEdition = {
         id: editionId,
         workId,
-        ownerId: ws.profile.id,
+        ownerId: ctx.userId,
         isbn13: normalizedIsbn,
         title: cleanTitle,
         subtitle: cleanSubtitle,
@@ -335,63 +378,79 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
           hasExplicitCover || data.skipAutoCover || data.coverSource === null
         ),
       });
-      ws.editions.push(newEdition);
+      savedEdition = newEdition;
     }
-
-    invalidateUserWorkspaceCache(ws.profile.id);
 
     if (data.addToWishlistOnly) {
       const wishId = `wish-${crypto.randomUUID()}`;
-      ws.wishlist.push({
+      const newWishlist: WishlistItem = {
         id: wishId,
-        userId: ws.profile.id,
+        userId: ctx.userId,
         workId,
         editionId,
         priority: data.priority ?? 3,
         targetPrice: data.targetPrice,
-        currency: ws.profile.defaultCurrency,
+        currency: ctx.profile.defaultCurrency,
         whereToBuy: cleanStore,
         notes: cleanNotes,
         status: "wanted",
         createdAt: nowIso,
+      };
+
+      const undo = buildUndoSnapshotRecord(
+        ctx.userId,
+        `Cadastro de "${cleanTitle}"`,
+        {
+          kind: "add_book",
+          createdWorkId: newWork?.id,
+          createdEditionId: newEdition?.id,
+          createdWishlistId: wishId,
+        }
+      );
+
+      await ctx.repo.batchCreateCatalogEntry({
+        newWork,
+        newEdition,
+        newWishlist,
+        undo,
       });
 
+      evictLegacyMemoryUser(ctx.userId);
       revalidatePath("/", "layout");
       return { ok: true, workId, editionId, wishlistItemId: wishId };
     }
 
     const shelfKind = inferShelfKindFromFormat(data.format);
-    const targetShelf =
-      ws.shelves.find((s) => s.kind === shelfKind) ?? ws.shelves[0];
+    const targetShelf = shelves.find((s) => s.kind === shelfKind) ?? shelves[0];
 
     if (!targetShelf) {
       return { ok: false, error: "Estante de destino não encontrada." };
     }
 
     const itemId = `item-${crypto.randomUUID()}`;
-    ws.items.push({
+    const newItem: LibraryItem = {
       id: itemId,
-      userId: ws.profile.id,
+      userId: ctx.userId,
       editionId,
       shelfId: targetShelf.id,
-      shelfPosition: ws.items.filter((i) => i.shelfId === targetShelf.id)
-        .length,
+      shelfPosition: items.filter((i) => i.shelfId === targetShelf.id).length,
       status: data.ownershipStatus,
       acquiredOn:
-        data.acquiredOn ?? formatDateInTimezone(nowIso, ws.profile.timezone),
+        data.acquiredOn ?? formatDateInTimezone(nowIso, ctx.profile.timezone),
       pricePaid: data.pricePaid,
-      currency: ws.profile.defaultCurrency,
+      currency: ctx.profile.defaultCurrency,
       store: cleanStore,
       condition: data.condition,
       notes: cleanNotes,
       createdAt: nowIso,
-    });
+    };
 
+    let newReading: Reading | undefined;
     if (data.startReadingImmediately) {
       const check = canStartActiveReading(
         workId,
-        ws.readings,
-        ws.profile.maxSimultaneousReadings
+        readings,
+        ctx.profile.maxSimultaneousReadings
       );
       if (check.allowed) {
         const unit =
@@ -408,27 +467,57 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
             : unit === "pages"
               ? data.pages
               : 100;
-        ws.readings.push({
+        newReading = {
           id: `read-${crypto.randomUUID()}`,
-          userId: ws.profile.id,
+          userId: ctx.userId,
           workId,
           editionId,
           libraryItemId: itemId,
           format: data.format,
           status: "reading",
-          startedOn: formatDateInTimezone(nowIso, ws.profile.timezone),
+          startedOn: formatDateInTimezone(nowIso, ctx.profile.timezone),
           progressUnit: unit,
           progressValue: 0,
           progressTotal: total,
           countsForGoals: true,
           createdAt: nowIso,
           updatedAt: nowIso,
-        });
+        };
       }
     }
 
+    const undo = buildUndoSnapshotRecord(
+      ctx.userId,
+      `Cadastro de "${cleanTitle}"`,
+      {
+        kind: "add_book",
+        createdWorkId: newWork?.id,
+        createdEditionId: newEdition?.id,
+        createdItemId: itemId,
+        createdReadingId: newReading?.id,
+      }
+    );
+
+    await ctx.repo.batchCreateCatalogEntry({
+      newWork,
+      newEdition,
+      newItem: {
+        item: newItem,
+        cover: {
+          coverUrl: savedEdition?.coverUrl ?? null,
+          coverSource: savedEdition?.coverSource ?? null,
+          coverLocked: Boolean(savedEdition?.coverLocked),
+          coverSelectedAt: savedEdition?.coverSelectedAt ?? null,
+          spineColor: savedEdition?.coverColor ?? null,
+          spineAccent: savedEdition?.coverAccentColor ?? null,
+        },
+      },
+      newReading,
+      undo,
+    });
+
+    evictLegacyMemoryUser(ctx.userId);
     revalidatePath("/", "layout");
-    const savedEdition = ws.editions.find((e) => e.id === editionId);
     return {
       ok: true,
       workId,
@@ -445,8 +534,8 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
 export async function updateBookMetadataAction(
   rawInput: unknown
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = updateBookMetadataSchema.safeParse(rawInput);
@@ -458,13 +547,36 @@ export async function updateBookMetadataAction(
   }
 
   const data = parsed.data;
-  const work = ws.works.find((w) => w.id === data.workId);
-  const edition = ws.editions.find((e) => e.id === data.editionId);
-  if (!work || !edition || edition.workId !== work.id) {
+  const [work, editions, itemsResult, shelves, readings] = await Promise.all([
+    ctx.repo.getWorkById(data.workId),
+    ctx.repo.getEditions(),
+    ctx.repo.getLibraryItemsWithCoverOverrides(),
+    ctx.repo.getShelves(),
+    ctx.repo.getReadings(),
+  ]);
+
+  const rawEdition = editions.find((e) => e.id === data.editionId);
+  if (!work || !rawEdition || rawEdition.workId !== work.id) {
     return { ok: false, error: "Livro não encontrado no seu acervo." };
   }
 
-  let nextIsbn13: string | undefined = edition.isbn13;
+  const coverOverride = itemsResult.coverByEditionId.get(rawEdition.id);
+  const currentEdition: Edition = coverOverride
+    ? {
+        ...rawEdition,
+        coverUrl: coverOverride.coverUrl ?? rawEdition.coverUrl,
+        coverSource: coverOverride.coverSource ?? rawEdition.coverSource,
+        coverLocked:
+          coverOverride.coverLocked || Boolean(rawEdition.coverLocked),
+        coverSelectedAt:
+          coverOverride.coverSelectedAt ?? rawEdition.coverSelectedAt,
+        coverColor: coverOverride.spineColor ?? rawEdition.coverColor,
+        coverAccentColor:
+          coverOverride.spineAccent ?? rawEdition.coverAccentColor,
+      }
+    : rawEdition;
+
+  let nextIsbn13: string | undefined = currentEdition.isbn13;
   if (data.isbn !== undefined) {
     const trimmedIsbn = data.isbn.trim();
     if (trimmedIsbn.length === 0) {
@@ -478,7 +590,7 @@ export async function updateBookMetadataAction(
     }
   }
 
-  let nextCoverUrl: string | undefined = edition.coverUrl;
+  let nextCoverUrl: string | undefined = currentEdition.coverUrl;
   if (data.coverUrl !== undefined) {
     if (data.coverUrl === "") {
       nextCoverUrl = undefined;
@@ -495,62 +607,83 @@ export async function updateBookMetadataAction(
     }
   }
 
-  saveUndoSnapshot(ws, `Edição de "${work.title}"`);
+  const previousWork: Work = {
+    ...work,
+    contributors: work.contributors.slice(),
+  };
+  const previousEdition: Edition = {
+    ...currentEdition,
+    contributors: currentEdition.contributors.slice(),
+  };
 
   const cleanTitle = sanitizePlainText(data.title, 300);
   const cleanAuthor = sanitizePlainText(data.primaryAuthor, 200);
-
-  work.title = cleanTitle;
-  work.primaryGenre = data.primaryGenre
-    ? sanitizePlainText(data.primaryGenre, 100)
-    : undefined;
-  work.description = data.description
-    ? sanitizePlainText(data.description, 4000)
-    : undefined;
-  work.contributors = [
+  const nextContributors: Contributor[] = [
     { name: cleanAuthor, role: "author" },
     ...work.contributors.filter((c) => c.role !== "author"),
   ];
-  work.fingerprint = computeWorkFingerprint(
-    cleanTitle,
-    cleanAuthor,
-    edition.language
-  );
+
+  const updatedWork: Work = {
+    ...work,
+    title: cleanTitle,
+    primaryGenre: data.primaryGenre
+      ? sanitizePlainText(data.primaryGenre, 100)
+      : undefined,
+    description: data.description
+      ? sanitizePlainText(data.description, 4000)
+      : undefined,
+    contributors: nextContributors,
+    fingerprint: computeWorkFingerprint(
+      cleanTitle,
+      cleanAuthor,
+      currentEdition.language
+    ),
+  };
 
   const dims = estimateBookDimensions(data.format, data.pages);
-  edition.isbn13 = nextIsbn13;
-  if (!nextIsbn13) edition.isbn10 = undefined;
-  edition.title = cleanTitle;
-  edition.publisher = data.publisher
-    ? sanitizePlainText(data.publisher, 200)
-    : undefined;
-  edition.format = data.format;
-  edition.pages = data.pages;
-  edition.durationSeconds = data.durationMinutes
-    ? data.durationMinutes * 60
-    : edition.durationSeconds;
-  const coverChanged = nextCoverUrl !== edition.coverUrl;
-  edition.heightMm = dims.heightMm;
-  edition.thicknessMm = dims.thicknessMm;
+  const coverChanged = nextCoverUrl !== currentEdition.coverUrl;
+
+  const updatedEdition: Edition = {
+    ...currentEdition,
+    isbn13: nextIsbn13,
+    isbn10: nextIsbn13 ? currentEdition.isbn10 : undefined,
+    title: cleanTitle,
+    publisher: data.publisher
+      ? sanitizePlainText(data.publisher, 200)
+      : undefined,
+    format: data.format,
+    pages: data.pages,
+    durationSeconds: data.durationMinutes
+      ? data.durationMinutes * 60
+      : currentEdition.durationSeconds,
+    heightMm: dims.heightMm,
+    thicknessMm: dims.thicknessMm,
+    contributors: nextContributors,
+  };
+
   if (coverChanged) {
     const rawForPalette = nextCoverUrl;
     let persistedCoverUrl = nextCoverUrl;
     if (nextCoverUrl?.startsWith("data:")) {
-      deleteEditionUploadedCovers(ws, edition.id);
-      const stored = saveUserUploadedCover(ws, edition.id, nextCoverUrl);
+      deleteUploadedCoversForEdition(ctx.userId, updatedEdition.id);
+      const stored = saveUploadedCoverForUser(
+        ctx.userId,
+        updatedEdition.id,
+        nextCoverUrl
+      );
       if (stored) {
         persistedCoverUrl = stored.routeUrl;
       }
     } else if (!nextCoverUrl) {
-      deleteEditionUploadedCovers(ws, edition.id);
+      deleteUploadedCoversForEdition(ctx.userId, updatedEdition.id);
     }
 
-    edition.coverUrl = persistedCoverUrl;
-    edition.coverSource = !persistedCoverUrl
+    updatedEdition.coverUrl = persistedCoverUrl;
+    updatedEdition.coverSource = !persistedCoverUrl
       ? null
       : inferCoverSourceFromUrl(persistedCoverUrl, data.coverSource);
-    edition.coverLocked = Boolean(persistedCoverUrl);
-    edition.coverSelectedAt = persistedCoverUrl
+    updatedEdition.coverLocked = Boolean(persistedCoverUrl);
+    updatedEdition.coverSelectedAt = persistedCoverUrl
       ? new Date().toISOString()
       : undefined;
 
@@ -560,50 +693,96 @@ export async function updateBookMetadataAction(
         AbortSignal.timeout(4000)
       );
       if (palette) {
-        edition.coverColor = clampPaperHsl(palette.spineColor);
-        edition.coverAccentColor = clampPaperHsl(palette.spineAccent);
+        updatedEdition.coverColor = clampPaperHsl(palette.spineColor);
+        updatedEdition.coverAccentColor = clampPaperHsl(palette.spineAccent);
       }
     } else {
-      const seed = edition.isbn13 ?? edition.workId ?? edition.id;
-      edition.coverColor = clampPaperHsl(coverColor(seed));
-      edition.coverAccentColor = deriveSpineAccentHex(edition.coverColor, seed);
+      const seed =
+        updatedEdition.isbn13 ?? updatedEdition.workId ?? updatedEdition.id;
+      updatedEdition.coverColor = clampPaperHsl(coverColor(seed));
+      updatedEdition.coverAccentColor = deriveSpineAccentHex(
+        updatedEdition.coverColor,
+        seed
+      );
     }
   }
-  edition.contributors = work.contributors;
 
+  const nowIso = new Date().toISOString();
+  const previousReadings: Reading[] = [];
+  const updatedReadings: Reading[] = [];
   if (typeof data.pages === "number" && data.pages > 0) {
-    for (const reading of ws.readings) {
+    for (const reading of readings) {
       if (
-        reading.editionId === edition.id &&
+        reading.editionId === updatedEdition.id &&
         reading.progressUnit === "pages" &&
         (reading.status === "reading" || reading.status === "paused")
       ) {
-        reading.progressTotal = data.pages;
-        if (reading.progressValue > data.pages) {
-          reading.progressValue = data.pages;
-        }
+        previousReadings.push({
+          ...reading,
+          dailyLogs: reading.dailyLogs ? reading.dailyLogs.slice() : undefined,
+        });
+        updatedReadings.push({
+          ...reading,
+          progressTotal: data.pages,
+          progressValue:
+            reading.progressValue > data.pages
+              ? data.pages
+              : reading.progressValue,
+          updatedAt: nowIso,
+        });
       }
     }
   }
 
+  let previousItem: LibraryItem | undefined;
+  let updatedItem: LibraryItem | undefined;
   if (data.itemId) {
-    const item = ws.items.find(
-      (it) => it.id === data.itemId && it.editionId === edition.id
+    const existingItem = itemsResult.items.find(
+      (it) => it.id === data.itemId && it.editionId === updatedEdition.id
     );
-    if (item) {
+    if (existingItem) {
+      previousItem = { ...existingItem };
       const targetKind = inferShelfKindFromFormat(data.format);
-      const targetShelf = ws.shelves.find((s) => s.kind === targetKind);
-      if (targetShelf) {
-        item.shelfId = targetShelf.id;
-      }
-      item.acquiredOn = data.acquiredOn || undefined;
-      item.pricePaid = data.pricePaid;
-      item.store = data.store ? sanitizePlainText(data.store, 160) : undefined;
-      item.notes = data.notes ? sanitizePlainText(data.notes, 2000) : undefined;
+      const targetShelf = shelves.find((s) => s.kind === targetKind);
+      updatedItem = {
+        ...existingItem,
+        shelfId: targetShelf ? targetShelf.id : existingItem.shelfId,
+        acquiredOn: data.acquiredOn || undefined,
+        pricePaid: data.pricePaid,
+        store: data.store ? sanitizePlainText(data.store, 160) : undefined,
+        notes: data.notes ? sanitizePlainText(data.notes, 2000) : undefined,
+      };
     }
   }
 
-  invalidateUserWorkspaceCache(ws.profile.id);
+  const affectedEditionItemIds = itemsResult.items
+    .filter((it) => it.editionId === updatedEdition.id)
+    .map((it) => it.id);
+
+  const undo = buildUndoSnapshotRecord(
+    ctx.userId,
+    `Edição de "${work.title}"`,
+    {
+      kind: "update_book_metadata",
+      previousWork,
+      previousEdition,
+      previousItem,
+      previousItemCover: coverOverride,
+      previousReadings,
+    }
+  );
+
+  await ctx.repo.batchUpdateBookMetadata({
+    work: updatedWork,
+    edition: updatedEdition,
+    coverChanged,
+    item: updatedItem,
+    affectedEditionItemIds,
+    updatedReadings,
+    undo,
+  });
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -626,8 +805,8 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
     }
   | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = updateEditionCoverSchema.safeParse(rawInput);
@@ -639,11 +818,37 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
   }
 
   const data = parsed.data;
-  const edition = ws.editions.find((e) => e.id === data.editionId);
+  const loadMergedEditions = async () => {
+    const [rawEditions, itemsRes] = await Promise.all([
+      ctx.repo.getEditions(),
+      ctx.repo.getLibraryItemsWithCoverOverrides(),
+    ]);
+    const editions = rawEditions.map((ed) => {
+      const ov = itemsRes.coverByEditionId.get(ed.id);
+      if (!ov) return ed;
+      return {
+        ...ed,
+        coverUrl: ov.coverUrl ?? ed.coverUrl,
+        coverSource: ov.coverSource ?? ed.coverSource,
+        coverLocked: ov.coverLocked || Boolean(ed.coverLocked),
+        coverSelectedAt: ov.coverSelectedAt ?? ed.coverSelectedAt,
+        coverColor: ov.spineColor ?? ed.coverColor,
+        coverAccentColor: ov.spineAccent ?? ed.coverAccentColor,
+      };
+    });
+    return {
+      editions,
+      items: itemsRes.items,
+      coverByEditionId: itemsRes.coverByEditionId,
+    };
+  };
+
+  const initial = await loadMergedEditions();
+  const edition = initial.editions.find((e) => e.id === data.editionId);
   if (!edition) {
     return { ok: false, error: "Edição não encontrada no seu acervo." };
   }
-  if (edition.ownerId && edition.ownerId !== ws.profile.id) {
+  if (edition.ownerId && edition.ownerId !== ctx.userId) {
     return { ok: false, error: "Sem permissão para alterar esta edição." };
   }
 
@@ -656,24 +861,75 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
   }
 
   if (data.sourceAction === "unlock") {
-    saveUndoSnapshot(ws, `Destravar capa automática de "${edition.title}"`);
-    edition.coverLocked = false;
-    edition.coverSelectedAt = undefined;
+    const previousEdition: Edition = {
+      ...edition,
+      contributors: edition.contributors.slice(),
+    };
+    const affectedItems = initial.items.filter(
+      (it) => it.editionId === edition.id
+    );
+    const previousItemCovers = affectedItems.map((it) => {
+      const ov = initial.coverByEditionId.get(it.editionId);
+      return {
+        itemId: it.id,
+        coverUrl: ov?.coverUrl ?? null,
+        coverSource: ov?.coverSource ?? null,
+        coverLocked: Boolean(ov?.coverLocked),
+        coverSelectedAt: ov?.coverSelectedAt ?? null,
+        spineColor: ov?.spineColor ?? null,
+        spineAccent: ov?.spineAccent ?? null,
+      };
+    });
+
+    const updatedEdition: Edition = {
+      ...edition,
+      coverLocked: false,
+      coverSelectedAt: undefined,
+    };
     if (data.coverUrl === null) {
-      deleteEditionUploadedCovers(ws, edition.id);
-      edition.coverUrl = undefined;
-      edition.coverSource = null;
+      deleteUploadedCoversForEdition(ctx.userId, edition.id);
+      updatedEdition.coverUrl = undefined;
+      updatedEdition.coverSource = null;
     }
-    const seed = edition.isbn13 ?? edition.workId ?? edition.id;
-    const spineColor = edition.coverColor ?? clampPaperHsl(coverColor(seed));
+    const seed =
+      updatedEdition.isbn13 ?? updatedEdition.workId ?? updatedEdition.id;
+    const spineColor =
+      updatedEdition.coverColor ?? clampPaperHsl(coverColor(seed));
     const spineAccent =
-      edition.coverAccentColor ?? deriveSpineAccentHex(spineColor, seed);
-    invalidateUserWorkspaceCache(ws.profile.id);
+      updatedEdition.coverAccentColor ?? deriveSpineAccentHex(spineColor, seed);
+    updatedEdition.coverColor = spineColor;
+    updatedEdition.coverAccentColor = spineAccent;
+
+    const undo = buildUndoSnapshotRecord(
+      ctx.userId,
+      `Destravar capa automática de "${edition.title}"`,
+      {
+        kind: "update_edition_cover",
+        previousEditions: [previousEdition],
+        previousItemCovers,
+      }
+    );
+
+    await ctx.repo.batchUpdateEditionCovers({
+      editions: [updatedEdition],
+      itemCoverUpdates: affectedItems.map((it) => ({
+        itemId: it.id,
+        coverUrl: updatedEdition.coverUrl ?? null,
+        coverSource: updatedEdition.coverSource ?? null,
+        coverLocked: false,
+        coverSelectedAt: null,
+        spineColor,
+        spineAccent,
+      })),
+      undo,
+    });
+
+    evictLegacyMemoryUser(ctx.userId);
     revalidatePath("/", "layout");
     return {
       ok: true,
-      coverUrl: edition.coverUrl ?? null,
-      coverSource: edition.coverSource ?? null,
+      coverUrl: updatedEdition.coverUrl ?? null,
+      coverSource: updatedEdition.coverSource ?? null,
       coverLocked: false,
       coverSelectedAt: null,
       spineColor,
@@ -708,8 +964,12 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
     validatedInput = validated;
     persistedCoverUrl = validated;
     if (validated.startsWith("data:")) {
-      deleteEditionUploadedCovers(ws, edition.id);
-      const stored = saveUserUploadedCover(ws, edition.id, validated);
+      deleteUploadedCoversForEdition(ctx.userId, edition.id);
+      const stored = saveUploadedCoverForUser(
+        ctx.userId,
+        edition.id,
+        validated
+      );
       if (stored) {
         persistedCoverUrl = stored.routeUrl;
       }
@@ -719,16 +979,20 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
       data.coverSource
     );
   } else {
-    deleteEditionUploadedCovers(ws, edition.id);
+    deleteUploadedCoversForEdition(ctx.userId, edition.id);
   }
 
-  // Revalida trava de capa após operações assíncronas (sharp/rede) para impedir condição de corrida entre abas
-  if (data.sourceAction === "backfill" && !canAutoUpdateEditionCover(edition)) {
-    return {
-      ok: false,
-      error:
-        "Esta capa foi travada manualmente em outra aba durante a busca automática.",
-    };
+  // Revalida trava de capa no D1 após operações assíncronas (sharp/rede) para impedir corrida entre abas
+  if (data.sourceAction === "backfill") {
+    const freshCheck = await loadMergedEditions();
+    const freshEdition = freshCheck.editions.find((e) => e.id === edition.id);
+    if (!freshEdition || !canAutoUpdateEditionCover(freshEdition)) {
+      return {
+        ok: false,
+        error:
+          "Esta capa foi travada manualmente em outra aba durante a busca automática.",
+      };
+    }
   }
 
   const seed = edition.isbn13 ?? edition.workId ?? edition.id;
@@ -746,8 +1010,16 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
     }
   }
 
-  // Segunda revalidação imediatamente antes da escrita síncrona no estado da edição
-  if (data.sourceAction === "backfill" && !canAutoUpdateEditionCover(edition)) {
+  // Segunda revalidação no D1 imediatamente antes da escrita atômica
+  const latest = await loadMergedEditions();
+  const latestEdition = latest.editions.find((e) => e.id === edition.id);
+  if (!latestEdition) {
+    return { ok: false, error: "Edição não encontrada no seu acervo." };
+  }
+  if (
+    data.sourceAction === "backfill" &&
+    !canAutoUpdateEditionCover(latestEdition)
+  ) {
     return {
       ok: false,
       error:
@@ -755,24 +1027,9 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
     };
   }
 
-  saveUndoSnapshot(ws, `Troca de capa de "${edition.title}"`);
-
   const nowIso = new Date().toISOString();
   const shouldLock =
     data.sourceAction === "manual" && Boolean(persistedCoverUrl);
-
-  edition.coverUrl = persistedCoverUrl;
-  edition.coverSource = resolvedSource;
-  edition.coverLocked = shouldLock;
-  edition.coverSelectedAt = shouldLock ? nowIso : undefined;
-
-  if (
-    data.pageCount &&
-    data.pageCount > 0 &&
-    (!edition.pages || edition.pages <= 0)
-  ) {
-    edition.pages = data.pageCount;
-  }
 
   if (!spineColor || !persistedCoverUrl) {
     spineColor = clampPaperHsl(coverColor(seed));
@@ -781,34 +1038,108 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
     spineAccent = deriveSpineAccentHex(spineColor, seed);
   }
 
-  edition.coverColor = spineColor;
-  edition.coverAccentColor = spineAccent;
+  const previousEditions: Edition[] = [
+    { ...latestEdition, contributors: latestEdition.contributors.slice() },
+  ];
+
+  const updatedPrimary: Edition = {
+    ...latestEdition,
+    coverUrl: persistedCoverUrl,
+    coverSource: resolvedSource,
+    coverLocked: shouldLock,
+    coverSelectedAt: shouldLock ? nowIso : undefined,
+    pages:
+      data.pageCount &&
+      data.pageCount > 0 &&
+      (!latestEdition.pages || latestEdition.pages <= 0)
+        ? data.pageCount
+        : latestEdition.pages,
+    coverColor: spineColor,
+    coverAccentColor: spineAccent,
+  };
+
+  const updatedEditions: Edition[] = [updatedPrimary];
+  const touchedEditionIds = new Set<string>([updatedPrimary.id]);
 
   // Mantém consistência apenas em edições irmãs da mesma obra sem capa e não travadas
   if (persistedCoverUrl) {
-    for (const sibling of ws.editions) {
+    for (const sibling of latest.editions) {
       if (
-        sibling.id !== edition.id &&
-        sibling.workId === edition.workId &&
+        sibling.id !== latestEdition.id &&
+        sibling.workId === latestEdition.workId &&
         !sibling.coverLocked &&
         !sibling.coverUrl?.trim()
       ) {
-        sibling.coverUrl = persistedCoverUrl;
-        sibling.coverSource = resolvedSource;
-        sibling.coverColor = spineColor;
-        sibling.coverAccentColor = spineAccent;
+        previousEditions.push({
+          ...sibling,
+          contributors: sibling.contributors.slice(),
+        });
+        updatedEditions.push({
+          ...sibling,
+          coverUrl: persistedCoverUrl,
+          coverSource: resolvedSource,
+          coverColor: spineColor,
+          coverAccentColor: spineAccent,
+        });
+        touchedEditionIds.add(sibling.id);
       }
     }
   }
 
-  invalidateUserWorkspaceCache(ws.profile.id);
+  const updatedByEdId = new Map(updatedEditions.map((e) => [e.id, e]));
+  const affectedItems = latest.items.filter((it) =>
+    touchedEditionIds.has(it.editionId)
+  );
+  const previousItemCovers = affectedItems.map((it) => {
+    const ov = latest.coverByEditionId.get(it.editionId);
+    return {
+      itemId: it.id,
+      coverUrl: ov?.coverUrl ?? null,
+      coverSource: ov?.coverSource ?? null,
+      coverLocked: Boolean(ov?.coverLocked),
+      coverSelectedAt: ov?.coverSelectedAt ?? null,
+      spineColor: ov?.spineColor ?? null,
+      spineAccent: ov?.spineAccent ?? null,
+    };
+  });
+
+  const itemCoverUpdates = affectedItems.map((it) => {
+    const ed = updatedByEdId.get(it.editionId)!;
+    return {
+      itemId: it.id,
+      coverUrl: ed.coverUrl ?? null,
+      coverSource: ed.coverSource ?? null,
+      coverLocked: Boolean(ed.coverLocked),
+      coverSelectedAt: ed.coverSelectedAt ?? null,
+      spineColor: ed.coverColor ?? null,
+      spineAccent: ed.coverAccentColor ?? null,
+    };
+  });
+
+  const undo = buildUndoSnapshotRecord(
+    ctx.userId,
+    `Troca de capa de "${latestEdition.title}"`,
+    {
+      kind: "update_edition_cover",
+      previousEditions,
+      previousItemCovers,
+    }
+  );
+
+  await ctx.repo.batchUpdateEditionCovers({
+    editions: updatedEditions,
+    itemCoverUpdates,
+    undo,
+  });
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return {
     ok: true,
     coverUrl: persistedCoverUrl ?? null,
     coverSource: resolvedSource,
-    coverLocked: Boolean(edition.coverLocked),
-    coverSelectedAt: edition.coverSelectedAt ?? null,
+    coverLocked: Boolean(updatedPrimary.coverLocked),
+    coverSelectedAt: updatedPrimary.coverSelectedAt ?? null,
     spineColor,
     spineAccent,
   };

@@ -44,6 +44,7 @@ import {
   getMemoryStore,
   invalidateUserWorkspaceCache,
 } from "@/server/store/memory-repository";
+import { createUserRepository } from "@/server/db/orm-repository";
 import { DEFAULT_SHELF_THEME_CONFIG } from "@/features/shelves/arrange-shelves";
 
 // Imagem WebP real 120x180 gerada com sharp para simular upload de capa válido
@@ -115,7 +116,10 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const editionA = userA.ws.editions.find((e) => e.id === created.editionId)!;
+    const repoA = createUserRepository(userA.userId);
+    const editionA = (await repoA.getEditions()).find(
+      (e) => e.id === created.editionId
+    )!;
     expect(editionA.coverLocked).toBe(true);
     expect(editionA.coverSelectedAt).toBeTruthy();
     expect(editionA.coverUrl).toMatch(
@@ -197,13 +201,16 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
     // 7. Cache de queries é isolado por userId e invalidado individualmente
     let computeA = 0;
     let computeB = 0;
+    const worksACount = (await repoA.getWorks()).length;
+    const worksBCount = (await createUserRepository(userB.userId).getWorks())
+      .length;
     const valA1 = cachedWorkspaceQuery(userA.ws, "test:count", () => {
       computeA += 1;
-      return `A:${userA.ws.works.length}`;
+      return `A:${worksACount}`;
     });
     const valB1 = cachedWorkspaceQuery(userB.ws, "test:count", () => {
       computeB += 1;
-      return `B:${userB.ws.works.length}`;
+      return `B:${worksBCount}`;
     });
     expect(valA1).toBe("A:1");
     expect(valB1).toBe("B:0");
@@ -245,10 +252,14 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const edition = userA.ws.editions.find((e) => e.id === created.editionId)!;
+    const repoA = createUserRepository(userA.userId);
+    const getEdition = async () =>
+      (await repoA.getEditions()).find((e) => e.id === created.editionId)!;
+
+    let edition = await getEdition();
     expect(edition.coverLocked).toBeFalsy();
 
-    // 1. Usuário escolhe uma capa manualmente (upload) -> trava cover_locked
+    // 1. Usuário escolhe uma capa manualmente (upload) -> trava cover_locked no D1
     const manualRes = await updateEditionCoverAction({
       editionId: edition.id,
       coverUrl: sampleCoverDataUrl,
@@ -256,11 +267,27 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
       sourceAction: "manual",
     });
     expect(manualRes.ok).toBe(true);
+    edition = await getEdition();
     expect(edition.coverLocked).toBe(true);
     expect(edition.coverSelectedAt).toBeTruthy();
     const chosenUrl = edition.coverUrl!;
     expect(chosenUrl).toMatch(/^\/api\/covers\/file\//);
-    expect(Object.keys(userA.ws.uploadedCovers ?? {})).toHaveLength(1);
+
+    const checkCoverStatus = async (url: string) => {
+      const p = url.split("/");
+      const res = await getPrivateCoverRoute(
+        new NextRequest(`http://localhost:3000${url}`),
+        {
+          params: Promise.resolve({
+            userId: p[4]!,
+            editionId: p[5]!,
+            fileName: p[6]!,
+          }),
+        }
+      );
+      return res.status;
+    };
+    expect(await checkCoverStatus(chosenUrl)).toBe(200);
 
     // 2. Backfill automático tenta sobrescrever a capa -> bloqueado, mantém capa escolhida
     const backfillRes = await updateEditionCoverAction({
@@ -270,6 +297,7 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
       sourceAction: "backfill",
     });
     expect(backfillRes.ok).toBe(false);
+    edition = await getEdition();
     expect(edition.coverUrl).toBe(chosenUrl);
     expect(edition.coverLocked).toBe(true);
 
@@ -281,6 +309,7 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
       sourceAction: "unlock",
     });
     expect(unlockRes.ok).toBe(true);
+    edition = await getEdition();
     expect(edition.coverLocked).toBe(false);
 
     // 4. Agora o backfill automático pode atualizar (usando data URL válido para não depender de rede no teste unitário)
@@ -291,6 +320,7 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
       sourceAction: "backfill",
     });
     expect(backfillAfterUnlock.ok).toBe(true);
+    edition = await getEdition();
     expect(edition.coverLocked).toBe(false);
 
     // 5. Reaplica upload manual e remove exemplar -> arquivo privado é removido
@@ -301,11 +331,12 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
       sourceAction: "manual",
     });
     expect(reupload.ok).toBe(true);
-    expect(Object.keys(userA.ws.uploadedCovers ?? {})).toHaveLength(1);
+    edition = await getEdition();
+    expect(await checkCoverStatus(edition.coverUrl!)).toBe(200);
 
     const removed = await removeLibraryItemAction({ itemId: created.itemId! });
     expect(removed.ok).toBe(true);
-    expect(Object.keys(userA.ws.uploadedCovers ?? {})).toHaveLength(0);
+    expect(await checkCoverStatus(edition.coverUrl!)).toBe(404);
   });
 
   it("persiste arrumação 3D, tema e sons ambiente em user_settings entre logout/login, exporta JSON/CSV completo, restaura e exclui em cascata", async () => {

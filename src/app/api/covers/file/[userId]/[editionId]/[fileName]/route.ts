@@ -1,8 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  getAuthenticatedWorkspace,
-  readUserUploadedCover,
-} from "@/server/store/memory-repository";
+import { getRequestSession } from "@/server/db/request-context";
+import { readUploadedCoverForUser } from "@/server/store/uploaded-covers";
 
 type RouteParams = {
   params: Promise<{
@@ -21,8 +19,8 @@ export async function GET(
   request: NextRequest,
   context: RouteParams
 ): Promise<NextResponse> {
-  const ws = await getAuthenticatedWorkspace();
-  if (!ws) {
+  const session = await getRequestSession();
+  if (!session) {
     return NextResponse.json(
       { error: "Sessão não autenticada." },
       { status: 401, headers: { "Cache-Control": "private, no-store" } }
@@ -30,14 +28,19 @@ export async function GET(
   }
 
   const { userId, editionId, fileName } = await context.params;
-  if (ws.profile.id !== userId) {
+  if (session.userId !== userId) {
     return NextResponse.json(
       { error: "Acesso negado a arquivo de capa de outro usuário." },
       { status: 403, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 
-  const record = readUserUploadedCover(ws, userId, editionId, fileName);
+  const record = readUploadedCoverForUser(
+    session.userId,
+    userId,
+    editionId,
+    fileName
+  );
   if (!record) {
     return NextResponse.json(
       { error: "Arquivo de capa não encontrado." },

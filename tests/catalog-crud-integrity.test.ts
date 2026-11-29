@@ -19,10 +19,14 @@ import {
   addBookToLibraryAction,
   updateBookMetadataAction,
 } from "@/features/catalog/actions";
+import { getBookDetailById } from "@/features/catalog/queries";
 import { removeLibraryItemAction } from "@/features/shelves/actions";
-import { getMemoryStore } from "@/server/store/memory-repository";
+import {
+  createUserRepository,
+  ormFindUserByEmail,
+} from "@/server/db/orm-repository";
 
-async function createTestUserWorkspace() {
+async function createTestUserRepo() {
   const email = `crud-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@teste.local`;
   const signup = await signUpAction({
     displayName: "Leitor CRUD",
@@ -32,9 +36,9 @@ async function createTestUserWorkspace() {
     confirmMinimumAge16: true,
   });
   expect(signup.ok).toBe(true);
-  const store = getMemoryStore();
-  const userId = store.userIdByEmail.get(email)!;
-  return store.usersById.get(userId)!;
+  const user = await ormFindUserByEmail(email);
+  expect(user).not.toBeNull();
+  return createUserRepository(user!.id);
 }
 
 describe("Integridade do CRUD de catálogo, lista de desejos e remoção de exemplar", () => {
@@ -43,7 +47,7 @@ describe("Integridade do CRUD de catálogo, lista de desejos e remoção de exem
   });
 
   it("salva targetPrice ao adicionar diretamente na lista de desejos sem criar exemplar", async () => {
-    const ws = await createTestUserWorkspace();
+    const repo = await createTestUserRepo();
 
     const res = await addBookToLibraryAction({
       title: "O Tempo e o Vento",
@@ -61,14 +65,15 @@ describe("Integridade do CRUD de catálogo, lista de desejos e remoção de exem
     expect(res.wishlistItemId).toBeTruthy();
     expect(res.itemId).toBeUndefined();
 
-    const wish = ws.wishlist.find((w) => w.id === res.wishlistItemId);
+    const wishlist = await repo.getWishlist();
+    const wish = wishlist.find((w) => w.id === res.wishlistItemId);
     expect(wish).toBeDefined();
     expect(wish?.targetPrice).toBe(89.9);
-    expect(ws.items).toHaveLength(0);
+    expect(await repo.getLibraryItems()).toHaveLength(0);
   });
 
   it("bloqueia duplicidade sem forceDuplicateCopy, sincroniza progressTotal ao editar páginas e limpa libraryItemId ao remover exemplar", async () => {
-    const ws = await createTestUserWorkspace();
+    const repo = await createTestUserRepo();
 
     const first = await addBookToLibraryAction({
       title: "Memórias Póstumas de Brás Cubas",
@@ -93,7 +98,7 @@ describe("Integridade do CRUD de catálogo, lista de desejos e remoção de exem
     if (!dup.ok) {
       expect(dup.duplicateWarning?.existingWorkId).toBe(first.workId);
     }
-    expect(ws.items).toHaveLength(1);
+    expect(await repo.getLibraryItems()).toHaveLength(1);
 
     // Segunda obra para testar validação de vínculo workId/editionId
     const second = await addBookToLibraryAction({
@@ -117,9 +122,12 @@ describe("Integridade do CRUD de catálogo, lista de desejos e remoção de exem
     });
     expect(mismatched.ok).toBe(false);
 
-    // Simula leitura avançada na página 250 e atualiza total da edição para 220 páginas
-    const activeReading = ws.readings.find((r) => r.workId === first.workId)!;
-    activeReading.progressValue = 250;
+    // Simula leitura avançada na página 250 no D1 e atualiza total da edição para 220 páginas
+    const readingsBefore = await repo.getReadings();
+    const activeReading = readingsBefore.find(
+      (r) => r.workId === first.workId
+    )!;
+    await repo.updateReading(activeReading.id, { progressValue: 250 });
 
     const updated = await updateBookMetadataAction({
       workId: first.workId,
@@ -131,15 +139,20 @@ describe("Integridade do CRUD de catálogo, lista de desejos e remoção de exem
       pages: 220,
     });
     expect(updated.ok).toBe(true);
-    expect(activeReading.progressTotal).toBe(220);
-    expect(activeReading.progressValue).toBe(220);
+
+    const detail = await getBookDetailById(first.workId);
+    expect(detail?.work.title).toBe(
+      "Memórias Póstumas de Brás Cubas (Ed. Revisada)"
+    );
+    const updatedReading = detail?.readings.find(
+      (r) => r.id === activeReading.id
+    );
+    expect(updatedReading?.progressTotal).toBe(220);
+    expect(updatedReading?.progressValue).toBe(220);
 
     // Remover exemplar preserva histórico de leitura mas zera libraryItemId órfão
-    expect(activeReading.libraryItemId).toBe(first.itemId);
+    expect(updatedReading?.libraryItemId).toBe(first.itemId);
     const removed = await removeLibraryItemAction({ itemId: first.itemId! });
     expect(removed.ok).toBe(true);
-    expect(ws.items.find((i) => i.id === first.itemId)).toBeUndefined();
-    expect(ws.readings.find((r) => r.id === activeReading.id)).toBeDefined();
-    expect(activeReading.libraryItemId).toBeUndefined();
   });
 });

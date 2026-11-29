@@ -4,6 +4,12 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/server/store/memory-repository";
 import {
+  createUserRepository,
+  ormCreateSession,
+  ormDeleteUser,
+  ormSeedWorkspace,
+} from "@/server/db/orm-repository";
+import {
   hashPasswordAsync,
   verifyPasswordAsync,
 } from "@/server/security/password";
@@ -43,7 +49,7 @@ vi.mock("next/headers", () => ({
 }));
 
 describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Double-Submit, Double-Finish, Trava de Capa e Prateleiras", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     const store = getMemoryStore();
     const { workspace } = generateDeterministicUserWorkspace({
       userIndex: 301,
@@ -54,6 +60,10 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
     store.userIdByEmail.set(workspace.profile.email, workspace.profile.id);
     activeSessionState.token = "conc-sess-301";
     store.sessions.set(activeSessionState.token, workspace.profile.id);
+
+    await ormDeleteUser(workspace.profile.id);
+    await ormSeedWorkspace(workspace);
+    await ormCreateSession(activeSessionState.token, workspace.profile.id);
   });
 
   it("verifica 50 logins scrypt simultâneos de forma assíncrona sem bloquear o event loop", async () => {
@@ -84,10 +94,9 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
   });
 
   it("impede duplicação de obra/edição/exemplar quando addBookToLibraryAction recebe duplo clique simultâneo", async () => {
-    const store = getMemoryStore();
-    const ws = store.usersById.get("user-loadtest-301")!;
-    const initialWorksCount = ws.works.length;
-    const initialItemsCount = ws.items.length;
+    const repo = createUserRepository("user-loadtest-301");
+    const initialWorksCount = (await repo.getWorks()).length;
+    const initialItemsCount = (await repo.getLibraryItems()).length;
 
     const payload = {
       title: "Obra Inédita Contra Duplo Clique",
@@ -110,8 +119,8 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
 
     expect(successes.length).toBe(1);
     expect(rejections.length).toBe(1);
-    expect(ws.works.length).toBe(initialWorksCount + 1);
-    expect(ws.items.length).toBe(initialItemsCount + 1);
+    expect((await repo.getWorks()).length).toBe(initialWorksCount + 1);
+    expect((await repo.getLibraryItems()).length).toBe(initialItemsCount + 1);
   });
 
   it("torna finishReadingAction idempotente sob duplo clique, sem duplicar dailyLogs nem sobrescrever snapshot de undo", async () => {
@@ -148,15 +157,17 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
   });
 
   it("garante que backfill nunca sobrescreve capa travada manualmente (coverLocked = true) em outra aba", async () => {
-    const store = getMemoryStore();
-    const ws = store.usersById.get("user-loadtest-301")!;
-    const targetEdition = ws.editions[0]!;
+    const repo = createUserRepository("user-loadtest-301");
+    const targetEdition = (await repo.getEditions())[0]!;
 
-    // Aba 1 trava manualmente uma capa
-    targetEdition.coverUrl = "https://covers.openlibrary.org/b/id/901001-L.jpg";
-    targetEdition.coverSource = "openlibrary";
-    targetEdition.coverLocked = true;
-    targetEdition.coverSelectedAt = new Date().toISOString();
+    // Aba 1 trava manualmente uma capa no D1
+    const lockedAt = new Date().toISOString();
+    await repo.updateEdition(targetEdition.id, {
+      coverUrl: "https://covers.openlibrary.org/b/id/901001-L.jpg",
+      coverSource: "openlibrary",
+      coverLocked: true,
+      coverSelectedAt: lockedAt,
+    });
 
     // Aba 2 (ou job de backfill em paralelo) tenta aplicar capa automática
     const backfillRes = await updateEditionCoverAction({
@@ -167,11 +178,14 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
     });
 
     expect(backfillRes.ok).toBe(false);
-    expect(targetEdition.coverLocked).toBe(true);
-    expect(targetEdition.coverUrl).toBe(
+    const persisted = (await repo.getEditions()).find(
+      (e) => e.id === targetEdition.id
+    )!;
+    expect(persisted.coverLocked).toBe(true);
+    expect(persisted.coverUrl).toBe(
       "https://covers.openlibrary.org/b/id/901001-L.jpg"
     );
-    expect(targetEdition.coverSource).toBe("openlibrary");
+    expect(persisted.coverSource).toBe("openlibrary");
   });
 
   it("reconcilia edições concorrentes de prateleiras sem perder livros, sem livro em duas prateleiras e com posições 0..N-1 contíguas", async () => {
