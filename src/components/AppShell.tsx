@@ -93,8 +93,12 @@ export function AppShell({
   const handleSignOut = () => {
     startSignOut(async () => {
       try {
-        await signOutAction();
-        router.push("/");
+        const res = await signOutAction();
+        if (res.redirectTo === "/cdn-cgi/access/logout") {
+          window.location.assign(res.redirectTo);
+          return;
+        }
+        router.push(res.redirectTo || "/");
       } catch (err) {
         const handled = handleServerActionError(
           err,

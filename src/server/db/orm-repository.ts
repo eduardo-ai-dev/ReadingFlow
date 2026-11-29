@@ -3,6 +3,13 @@ import crypto from "node:crypto";
 import { eq, and, desc, asc } from "drizzle-orm";
 import { getD1Database, getOrmDb, getTestSqliteDatabase } from "./connection";
 import { getAuthSecurityConfig } from "@/server/security/auth-config";
+import {
+  deactivateAllowedEmailInD1,
+  isEmailAllowedInD1,
+  listAllowedEmailsInD1,
+  provisionOrGetAccessUserInD1,
+  upsertAllowedEmailInD1,
+} from "@/server/security/cloudflare-access-d1";
 import { DEFAULT_AMBIENT_PREFERENCES } from "@/features/reading/ambient-catalog";
 import { EMPTY_PERSISTED_SHELF_LAYOUT } from "@/features/shelves/arrange-shelves";
 import {
@@ -75,6 +82,33 @@ export async function ormFindUserById(id: string) {
   const db = getOrmDb();
   const rows = await db.select().from(usersTable).where(eq(usersTable.id, id));
   return rows[0] ?? null;
+}
+
+export async function ormIsEmailAllowed(
+  email: string,
+  env: Record<string, string | undefined> = process.env
+): Promise<boolean> {
+  return isEmailAllowedInD1(getD1Database(), email, env);
+}
+
+export async function ormUpsertAllowedEmail(
+  email: string,
+  note?: string | null,
+  active = true
+): Promise<string> {
+  return upsertAllowedEmailInD1(getD1Database(), email, note, active);
+}
+
+export async function ormDeactivateAllowedEmail(email: string): Promise<void> {
+  await deactivateAllowedEmailInD1(getD1Database(), email);
+}
+
+export async function ormListAllowedEmails() {
+  return listAllowedEmailsInD1(getD1Database());
+}
+
+export async function ormProvisionAccessUserByEmail(email: string) {
+  return provisionOrGetAccessUserInD1(getD1Database(), email);
 }
 
 export async function ormCreateUser(user: {

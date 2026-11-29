@@ -1,9 +1,21 @@
 import "server-only";
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { DEMO_SESSION_COOKIE_NAME } from "@/lib/auth-demo";
+import { DEMO_SESSION_COOKIE_NAME, isDemoEnabled } from "@/lib/auth-demo";
 import { verifyDemoSessionToken } from "@/server/demo/demo-token";
+import { getD1Database } from "@/server/db/connection";
+import { logAuthEvent } from "@/server/security/auth-logger";
+import {
+  extractCloudflareAccessJwt,
+  isCloudflareAccessEnforced,
+  verifyCloudflareAccessJwt,
+} from "@/server/security/cloudflare-access";
+import {
+  isEmailAllowedInD1,
+  provisionOrGetAccessUserInD1,
+  reconcileAccessSessionInD1,
+} from "@/server/security/cloudflare-access-d1";
 import {
   createUserRepository,
   mapSettingsRowToUserSettings,
@@ -32,12 +44,26 @@ import type {
   Work,
 } from "@/lib/domain";
 
+export class AccessDeniedError extends Error {
+  readonly statusCode: 401 | 403 | 503;
+
+  constructor(
+    message = "Acesso restrito via Cloudflare Access.",
+    statusCode: 401 | 403 | 503 = 403
+  ) {
+    super(message);
+    this.name = "AccessDeniedError";
+    this.statusCode = statusCode;
+  }
+}
+
 export type RequestSession =
   | {
       kind: "user";
       userId: string;
       sessionToken: string;
       sessionCreatedAtMs: number;
+      authSource?: "cloudflare-access" | "local" | "dev-mock";
     }
   | {
       kind: "demo";
@@ -45,13 +71,84 @@ export type RequestSession =
     }
   | null;
 
+async function readSafeHeaders(): Promise<{
+  get(name: string): string | null;
+} | null> {
+  try {
+    if (typeof headers === "function") {
+      return await headers();
+    }
+  } catch {
+    // Em testes unitários que mockam apenas `cookies()`, `headers()` pode não estar disponível
+  }
+  return null;
+}
+
 /**
  * Resolve a sessão ativa do pedido atual usando `React.cache()` (escopo estrito de requisição).
- * - Para contas reais (`rf_session_id`): valida `token_hash` diretamente no Cloudflare D1 (zero `globalThis`).
- * - Para demonstração (`rf_demo_session`): valida cookie HMAC stateless (ZERO acessos ao D1).
+ * - Com Cloudflare Access ativo (sempre em produção): revalida criptograficamente o JWT RS256,
+ *   confirma `allowed_emails` no D1 antes de provisionar ou ler dados, provisiona de forma
+ *   idempotente e aplica a regra anti-mistura revogando qualquer `rf_session_id` de outro usuário.
+ * - Fora do Access (dev/testes): valida `rf_session_id` no D1 ou `rf_demo_session` (quando habilitado).
  */
 export const getRequestSession = cache(async (): Promise<RequestSession> => {
   const cookieStore = await cookies();
+  const hdrs = await readSafeHeaders();
+  const extractedJwt = extractCloudflareAccessJwt(hdrs, cookieStore);
+  const accessEnforced = isCloudflareAccessEnforced(process.env);
+
+  if (accessEnforced || extractedJwt) {
+    const verified = await verifyCloudflareAccessJwt({
+      token: extractedJwt?.token ?? null,
+      source: extractedJwt?.source,
+      env: process.env,
+    });
+
+    if (!verified.ok) {
+      logAuthEvent({
+        event:
+          verified.code === "access_misconfigured"
+            ? "access_misconfigured"
+            : "access_auth_failed",
+        internalReason: verified.code,
+        meta: { layer: "request-context", status: verified.status },
+      });
+      return null;
+    }
+
+    try {
+      const d1 = getD1Database();
+      const allowed = await isEmailAllowedInD1(d1, verified.email, process.env);
+      if (!allowed) {
+        logAuthEvent({
+          event: "access_allowlist_denied",
+          internalReason: "email_not_allowed",
+          meta: { layer: "request-context", status: 403 },
+        });
+        return null;
+      }
+
+      const user = await provisionOrGetAccessUserInD1(d1, verified.email);
+      const existingRawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+      const reconciled = await reconcileAccessSessionInD1({
+        d1,
+        userId: user.id,
+        existingRawToken,
+        env: process.env,
+        issueNewIfMissing: false,
+      });
+
+      return {
+        kind: "user",
+        userId: user.id,
+        sessionToken: reconciled.sessionToken,
+        sessionCreatedAtMs: reconciled.sessionCreatedAtMs,
+        authSource: "cloudflare-access",
+      };
+    } catch {
+      return null;
+    }
+  }
 
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (rawToken) {
@@ -64,6 +161,7 @@ export const getRequestSession = cache(async (): Promise<RequestSession> => {
           sessionToken: rawToken,
           sessionCreatedAtMs:
             new Date(sessionRow.createdAt).getTime() || Date.now(),
+          authSource: "local",
         };
       }
     } catch {
@@ -71,11 +169,13 @@ export const getRequestSession = cache(async (): Promise<RequestSession> => {
     }
   }
 
-  const rawDemoCookie = cookieStore.get(DEMO_SESSION_COOKIE_NAME)?.value;
-  if (rawDemoCookie) {
-    const verified = verifyDemoSessionToken(rawDemoCookie);
-    if (verified.valid) {
-      return { kind: "demo", userId: DEMO_USER_ID };
+  if (isDemoEnabled(process.env)) {
+    const rawDemoCookie = cookieStore.get(DEMO_SESSION_COOKIE_NAME)?.value;
+    if (rawDemoCookie) {
+      const verified = verifyDemoSessionToken(rawDemoCookie);
+      if (verified.valid) {
+        return { kind: "demo", userId: DEMO_USER_ID };
+      }
     }
   }
 
@@ -162,6 +262,12 @@ export const getAuthenticatedRequestContext = cache(
 export async function requireAuthenticatedRequestContext(): Promise<AuthenticatedRequestContext> {
   const ctx = await getAuthenticatedRequestContext();
   if (!ctx) {
+    if (isCloudflareAccessEnforced(process.env)) {
+      throw new AccessDeniedError(
+        "Acesso negado. Autentique-se pelo Cloudflare Access com um e-mail autorizado.",
+        403
+      );
+    }
     redirect("/entrar");
   }
   return ctx;

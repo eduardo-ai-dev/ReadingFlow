@@ -71,6 +71,8 @@ import {
 } from "@/server/security/password";
 import { getAuthSecurityConfig } from "@/server/security/auth-config";
 import { logAuthEvent } from "@/server/security/auth-logger";
+import { isCloudflareAccessEnforced } from "@/server/security/cloudflare-access";
+import { CF_ACCESS_LOGOUT_PATH } from "@/server/security/cloudflare-access-d1";
 import { dispatchAuthEmail } from "@/server/security/auth-mailer";
 import { verifyCaptchaTokenServer } from "@/server/security/captcha";
 import { checkPwnedPasswordServer } from "@/server/security/pwned-passwords";
@@ -1762,7 +1764,10 @@ export async function updateProfileAction(rawInput: {
   return { ok: true };
 }
 
-export async function signOutAction(): Promise<{ ok: true }> {
+export async function signOutAction(): Promise<{
+  ok: true;
+  redirectTo: string;
+}> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (token) {
@@ -1773,8 +1778,20 @@ export async function signOutAction(): Promise<{ ok: true }> {
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
   cookieStore.delete(DEMO_SESSION_COOKIE_NAME);
+
+  const accessEnforced = isCloudflareAccessEnforced(process.env);
+  if (accessEnforced) {
+    logAuthEvent({
+      event: "access_logout",
+      internalReason: "user_sign_out",
+    });
+  }
+
   revalidatePath("/", "layout");
-  return { ok: true };
+  return {
+    ok: true,
+    redirectTo: accessEnforced ? CF_ACCESS_LOGOUT_PATH : "/",
+  };
 }
 
 export async function deleteMyAccountAction(rawInput: {

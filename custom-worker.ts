@@ -14,8 +14,11 @@ import openNextWorker, {
   DOShardedTagCache,
 } from "./.open-next/worker.js";
 import { handleWorkerRequestWithAccessGuard } from "./src/server/security/cloudflare-access-guard";
+import { createWorkerAccessD1Handler } from "./src/server/security/cloudflare-access-d1";
 
 export { BucketCachePurge, DOQueueHandler, DOShardedTagCache };
+
+const onAuthenticatedEmail = createWorkerAccessD1Handler();
 
 const worker = {
   async fetch(
@@ -26,7 +29,7 @@ const worker = {
     return handleWorkerRequestWithAccessGuard(
       request,
       (req) => openNextWorker.fetch(req, env, ctx),
-      { workerEnv: env }
+      { workerEnv: env, onAuthenticatedEmail }
     );
   },
 };

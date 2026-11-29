@@ -7,7 +7,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 /**
- * readingflow · Drizzle ORM Schema (alinhado às migrações 0003_composite_fks.sql e 0004_cover_files.sql)
+ * readingflow · Drizzle ORM Schema (alinhado às migrações 0003_composite_fks.sql, 0004_cover_files.sql e 0005_allowed_emails.sql)
  * Tabelas relacionais estritas para Cloudflare D1 / SQLite com FKs compostas `(..., user_id)`.
  * ZERO concatenação de strings: todas as queries utilizam os seletores tipados do Drizzle.
  */
@@ -260,4 +260,11 @@ export const coverFilesTable = sqliteTable("cover_files", {
   sha256: text("sha256").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+});
+
+export const allowedEmailsTable = sqliteTable("allowed_emails", {
+  email: text("email").primaryKey(),
+  note: text("note"),
+  createdAt: text("created_at").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
 });
