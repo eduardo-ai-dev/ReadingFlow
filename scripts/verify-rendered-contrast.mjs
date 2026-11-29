@@ -79,11 +79,33 @@ async function main() {
       viewport: { width: 1440, height: 900 },
       colorScheme: sc.colorScheme,
     });
-    await ctx.addCookies([
-      { name: "rf_theme", value: sc.theme, url: BASE_URL },
-      { name: "rf_demo_session", value: "true", url: BASE_URL },
-    ]);
+    const cookiesToAdd = [{ name: "rf_theme", value: sc.theme, url: BASE_URL }];
+    if (process.env.RENDERED_CF_ACCESS_JWT) {
+      cookiesToAdd.push({
+        name: "CF_Authorization",
+        value: process.env.RENDERED_CF_ACCESS_JWT,
+        url: BASE_URL,
+      });
+    } else {
+      cookiesToAdd.push({
+        name: "rf_demo_session",
+        value: "true",
+        url: BASE_URL,
+      });
+    }
+    await ctx.addCookies(cookiesToAdd);
     const page = await ctx.newPage();
+
+    const syncThemeAfterHydration = async (theme) => {
+      if (theme === "system") return;
+      await page.evaluate((t) => {
+        try {
+          window.localStorage.setItem("rf_theme", t);
+        } catch {}
+        document.documentElement.setAttribute("data-theme", t);
+      }, theme);
+      await page.waitForTimeout(100);
+    };
 
     // 1. Landing preview
     await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
@@ -158,6 +180,7 @@ async function main() {
 
     // 2. Painel
     await page.goto(`${BASE_URL}/painel`, { waitUntil: "networkidle" });
+    await syncThemeAfterHydration(sc.theme);
     const painelPairs = await page.evaluate(() => {
       const sheet = document.querySelector(".rf-editorial-sheet");
       const h1 = document.querySelector("h1");
@@ -182,6 +205,7 @@ async function main() {
 
     // 3. Estante 3D
     await page.goto(`${BASE_URL}/estante-3d`, { waitUntil: "networkidle" });
+    await syncThemeAfterHydration(sc.theme);
     const estantePairs = await page.evaluate(() => {
       const sheet = document.querySelector(".rf-editorial-sheet");
       const h1 = document.querySelector("h1");

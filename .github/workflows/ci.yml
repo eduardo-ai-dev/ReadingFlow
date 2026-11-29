@@ -7,8 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  verify:
-    name: Qualidade e Testes (R0 — Sem Banco)
+  quality:
+    name: Formatação, Lint, Tipos, Imagens e Contraste
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -23,17 +23,126 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      - name: Verificar ausência de middleware.ts legado (Next 16 usa proxy.ts)
+      - name: Formatação (Prettier)
+        run: npm run format:check
+
+      - name: Verificar ausência de middleware.ts legado
         run: npm run check:middleware
 
-      - name: Lint
+      - name: ESLint (inclui readingflow/no-hardcoded-colors global)
         run: npm run lint
 
-      - name: Verificação de tipos (TypeScript estrito)
+      - name: TypeScript estrito
         run: npm run typecheck
 
-      - name: Testes unitários e de componentes (Vitest)
-        run: npm run test
+      - name: Orçamento de imagens da landing
+        run: npm run check:images
 
-      - name: Build de produção
-        run: npm run build
+      - name: Contraste estático WCAG AA
+        run: npm run check:contrast
+
+  test-and-audit:
+    name: Testes, Cobertura, workerd D1 e Auditoria de Produção
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Testes Vitest com cobertura (v8)
+        run: npm run test:coverage
+
+      - name: Testes reais de D1, FKs compostas e Access RS256 no workerd
+        run: npm run test:d1:workerd
+
+      - name: Gate de vulnerabilidades em produção (npm audit --omit=dev)
+        run: npm audit --omit=dev --audit-level=moderate
+
+  build-worker:
+    name: Build Next.js + OpenNext + Gate de Tamanho (< 2,80 MiB gzip)
+    runs-on: ubuntu-latest
+    needs: [quality]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build Next.js + OpenNext Cloudflare
+        run: npx opennextjs-cloudflare build
+
+      - name: Gate de tamanho gzip do Worker (< 2,80 MiB)
+        run: node scripts/check-worker-size.mjs
+
+      - name: Compartilhar artefato .open-next para preview E2E
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-next-bundle-${{ github.run_id }}
+          path: .open-next
+          retention-days: 1
+
+  e2e-preview:
+    name: Playwright (Desktop + Mobile) e Contraste Renderizado no Preview Workers
+    runs-on: ubuntu-latest
+    needs: [build-worker, test-and-audit]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Baixar artefato .open-next
+        uses: actions/download-artifact@v4
+        with:
+          name: open-next-bundle-${{ github.run_id }}
+          path: .open-next
+
+      - name: Cache de browsers Playwright
+        uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Instalar Chromium do Playwright
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium --with-deps
+
+      - name: Instalar dependências de sistema do Chromium (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Executar E2E (desktop + mobile) e contraste renderizado contra preview Workers
+        run: node scripts/run-preview-e2e.mjs
+
+      - name: Publicar relatório Playwright apenas em falha
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

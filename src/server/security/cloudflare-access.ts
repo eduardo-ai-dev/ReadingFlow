@@ -195,11 +195,19 @@ export function getCloudflareAccessConfig(
     };
   }
 
+  const rawJwksOverride = env.CF_ACCESS_JWKS_URL?.trim();
+  const localJwksOverride =
+    rawJwksOverride &&
+    (rawJwksOverride.startsWith("http://127.0.0.1:") ||
+      rawJwksOverride.startsWith("http://localhost:"))
+      ? rawJwksOverride
+      : null;
+
   return {
     configured: true,
     teamDomain,
     issuer: `https://${teamDomain}`,
-    certsUrl: `https://${teamDomain}/cdn-cgi/access/certs`,
+    certsUrl: localJwksOverride ?? `https://${teamDomain}/cdn-cgi/access/certs`,
     audiences,
   };
 }
@@ -391,6 +399,31 @@ async function importRsaVerifyKey(jwk: RawJwk): Promise<CryptoKey | null> {
   }
 }
 
+async function parseAndImportJwksPayload(
+  payload: JwksPayload
+): Promise<Map<string, CryptoKey>> {
+  if (!payload || !Array.isArray(payload.keys)) {
+    throw new Error("jwks_invalid_payload");
+  }
+
+  const imported = new Map<string, CryptoKey>();
+  for (const rawKey of payload.keys) {
+    if (!rawKey || typeof rawKey !== "object") continue;
+    const candidate = rawKey as RawJwk;
+    const kid = typeof candidate.kid === "string" ? candidate.kid.trim() : "";
+    if (!kid) continue;
+    const cryptoKey = await importRsaVerifyKey(candidate);
+    if (cryptoKey) {
+      imported.set(kid, cryptoKey);
+    }
+  }
+
+  if (imported.size === 0) {
+    throw new Error("jwks_no_valid_rsa_keys");
+  }
+  return imported;
+}
+
 async function fetchJwksKeys(
   certsUrl: string,
   fetchFn: typeof fetch
@@ -408,26 +441,7 @@ async function fetchJwksKeys(
       throw new Error(`jwks_http_${response.status}`);
     }
     const payload = (await response.json()) as JwksPayload;
-    if (!payload || !Array.isArray(payload.keys)) {
-      throw new Error("jwks_invalid_payload");
-    }
-
-    const imported = new Map<string, CryptoKey>();
-    for (const rawKey of payload.keys) {
-      if (!rawKey || typeof rawKey !== "object") continue;
-      const candidate = rawKey as RawJwk;
-      const kid = typeof candidate.kid === "string" ? candidate.kid.trim() : "";
-      if (!kid) continue;
-      const cryptoKey = await importRsaVerifyKey(candidate);
-      if (cryptoKey) {
-        imported.set(kid, cryptoKey);
-      }
-    }
-
-    if (imported.size === 0) {
-      throw new Error("jwks_no_valid_rsa_keys");
-    }
-    return imported;
+    return await parseAndImportJwksPayload(payload);
   } finally {
     clearTimeout(timeoutId);
   }
@@ -438,8 +452,18 @@ async function getJwksKeyByKid(params: {
   kid: string;
   nowMs: number;
   fetchFn: typeof fetch;
+  localJwksJson?: string | null;
 }): Promise<{ key: CryptoKey | null; unavailable: boolean }> {
-  const { certsUrl, kid, nowMs, fetchFn } = params;
+  const { certsUrl, kid, nowMs, fetchFn, localJwksJson } = params;
+  if (localJwksJson && certsUrl.startsWith("http://127.0.0.1:")) {
+    try {
+      const parsed = JSON.parse(localJwksJson) as JwksPayload;
+      const keys = await parseAndImportJwksPayload(parsed);
+      return { key: keys.get(kid) ?? null, unavailable: false };
+    } catch {
+      return { key: null, unavailable: true };
+    }
+  }
   let entry = jwksCacheByUrl.get(certsUrl);
 
   const loadIntoCache = async (
@@ -640,6 +664,8 @@ export async function verifyCloudflareAccessJwt(
     kid,
     nowMs,
     fetchFn,
+    localJwksJson:
+      env.LOADTEST_ALLOW === "1" ? (env.CF_ACCESS_JWKS_JSON ?? null) : null,
   });
 
   if (unavailable) {
