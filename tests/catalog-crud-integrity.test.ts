@@ -150,9 +150,17 @@ describe("Integridade do CRUD de catálogo, lista de desejos e remoção de exem
     expect(updatedReading?.progressTotal).toBe(220);
     expect(updatedReading?.progressValue).toBe(220);
 
-    // Remover exemplar preserva histórico de leitura mas zera libraryItemId órfão
+    // Remover exemplar preserva histórico de leitura mas zera libraryItemId órfão no D1
     expect(updatedReading?.libraryItemId).toBe(first.itemId);
     const removed = await removeLibraryItemAction({ itemId: first.itemId! });
     expect(removed.ok).toBe(true);
+    expect(
+      (await repo.getLibraryItems()).find((i) => i.id === first.itemId)
+    ).toBeUndefined();
+    const readingAfterRemove = (await repo.getReadings()).find(
+      (r) => r.id === activeReading.id
+    );
+    expect(readingAfterRemove).toBeDefined();
+    expect(readingAfterRemove?.libraryItemId).toBeUndefined();
   });
 });

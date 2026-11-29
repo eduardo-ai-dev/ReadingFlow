@@ -135,6 +135,9 @@ export async function getD1UndoBannerInfo(
 ): Promise<{ id: string; label: string } | null> {
   const snap = await ormGetUndoSnapshot(userId);
   if (!snap) return null;
+  if (Date.now() - snap.createdAtMs > 6 * 1000) {
+    return null;
+  }
   return { id: snap.id, label: snap.label };
 }
 

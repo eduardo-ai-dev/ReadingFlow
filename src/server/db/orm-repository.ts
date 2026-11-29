@@ -2618,6 +2618,147 @@ export async function ormBatchUpdateEditionCovers(params: {
   }
 }
 
+export async function ormBatchRemoveLibraryItem(params: {
+  userId: string;
+  itemId: string;
+  affectedReadingIds: string[];
+  undo?: UndoSnapshotRecord;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [
+    d1
+      .prepare("DELETE FROM library_items WHERE id = ? AND user_id = ?")
+      .bind(params.itemId, safeUserId),
+  ];
+  for (const rid of params.affectedReadingIds) {
+    stmts.push(
+      d1
+        .prepare(
+          "UPDATE readings SET library_item_id = NULL WHERE id = ? AND user_id = ?"
+        )
+        .bind(rid, safeUserId)
+    );
+  }
+  if (params.undo) {
+    const u = params.undo;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             id = excluded.id,
+             label = excluded.label,
+             payload_json = excluded.payload_json,
+             created_at_ms = excluded.created_at_ms,
+             expires_at_ms = excluded.expires_at_ms`
+        )
+        .bind(
+          safeUserId,
+          u.id,
+          u.label,
+          u.payloadJson,
+          u.createdAtMs,
+          u.expiresAtMs
+        )
+    );
+  }
+  await d1.batch(stmts);
+}
+
+export async function ormBatchUpdateLibraryItemStatus(params: {
+  userId: string;
+  itemId: string;
+  status: OwnershipStatus;
+  undo?: UndoSnapshotRecord;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [
+    d1
+      .prepare(
+        "UPDATE library_items SET status = ? WHERE id = ? AND user_id = ?"
+      )
+      .bind(params.status, params.itemId, safeUserId),
+  ];
+  if (params.undo) {
+    const u = params.undo;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             id = excluded.id,
+             label = excluded.label,
+             payload_json = excluded.payload_json,
+             created_at_ms = excluded.created_at_ms,
+             expires_at_ms = excluded.expires_at_ms`
+        )
+        .bind(
+          safeUserId,
+          u.id,
+          u.label,
+          u.payloadJson,
+          u.createdAtMs,
+          u.expiresAtMs
+        )
+    );
+  }
+  await d1.batch(stmts);
+}
+
+export async function ormBatchReorderShelfItems(params: {
+  userId: string;
+  updates: Array<{ id: string; shelfPosition: number }>;
+}): Promise<void> {
+  if (params.updates.length === 0) return;
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts = params.updates.map((u) =>
+    d1
+      .prepare(
+        "UPDATE library_items SET shelf_position = ? WHERE id = ? AND user_id = ?"
+      )
+      .bind(u.shelfPosition, u.id, safeUserId)
+  );
+  await d1.batch(stmts);
+}
+
+export async function ormBatchUpdateBookSpineColor(params: {
+  userId: string;
+  editionId: string;
+  itemIds: string[];
+  spineColor: string;
+  spineAccent: string;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [
+    d1
+      .prepare(
+        "UPDATE editions SET cover_color = ?, spine_accent = ? WHERE id = ? AND user_id = ?"
+      )
+      .bind(
+        params.spineColor,
+        params.spineAccent,
+        params.editionId,
+        safeUserId
+      ),
+  ];
+  for (const itemId of params.itemIds) {
+    stmts.push(
+      d1
+        .prepare(
+          "UPDATE library_items SET spine_color = ?, spine_accent = ? WHERE id = ? AND user_id = ?"
+        )
+        .bind(params.spineColor, params.spineAccent, itemId, safeUserId)
+    );
+  }
+  await d1.batch(stmts);
+}
+
 /**
  * Fábrica de repositório D1 estritamente escopada a um único `userId` (`repo(userId)`).
  * Toda leitura e mutação fixa o `userId` no servidor, bloqueando acesso cruzado entre contas.
@@ -2735,6 +2876,21 @@ export function createUserRepository(rawUserId: string) {
     batchUpdateEditionCovers: (
       params: Omit<Parameters<typeof ormBatchUpdateEditionCovers>[0], "userId">
     ) => ormBatchUpdateEditionCovers({ ...params, userId }),
+    batchRemoveLibraryItem: (
+      params: Omit<Parameters<typeof ormBatchRemoveLibraryItem>[0], "userId">
+    ) => ormBatchRemoveLibraryItem({ ...params, userId }),
+    batchUpdateLibraryItemStatus: (
+      params: Omit<
+        Parameters<typeof ormBatchUpdateLibraryItemStatus>[0],
+        "userId"
+      >
+    ) => ormBatchUpdateLibraryItemStatus({ ...params, userId }),
+    batchReorderShelfItems: (
+      updates: Array<{ id: string; shelfPosition: number }>
+    ) => ormBatchReorderShelfItems({ userId, updates }),
+    batchUpdateBookSpineColor: (
+      params: Omit<Parameters<typeof ormBatchUpdateBookSpineColor>[0], "userId">
+    ) => ormBatchUpdateBookSpineColor({ ...params, userId }),
     loadWorkspace: () => ormLoadUserWorkspace(userId),
   };
 }

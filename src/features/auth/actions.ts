@@ -15,6 +15,7 @@ import {
   createDefaultShelves,
   createDefaultUserSettings,
   ensureWorkspaceSettings,
+  evictLegacyMemoryUser,
   getAuthenticatedWorkspace,
   getMemoryStore,
   hydrateUserFromD1ByEmail,
@@ -22,6 +23,9 @@ import {
   isDemoWorkspace,
   requireAuthenticatedWorkspace,
 } from "@/server/store/memory-repository";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
+import { ormGetUndoSnapshot } from "@/server/db/orm-repository";
+import { executeD1Undo } from "@/server/db/undo-manager";
 import {
   ambientPreferencesSchema,
   changePasswordSchema,
@@ -1774,10 +1778,25 @@ export async function deleteMyAccountAction(rawInput: {
 export async function undoLastAction(): Promise<
   { ok: true; message: string } | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
+
+  const d1Snap = await ormGetUndoSnapshot(ctx.userId);
+  const ws = await requireAuthenticatedWorkspace();
+  const legacyTs = ws.lastUndoAction?.createdAtMs ?? -1;
+  const d1Ts = d1Snap?.createdAtMs ?? -1;
+
+  if (d1Snap && d1Ts >= legacyTs) {
+    const d1Undo = await executeD1Undo(ctx.userId);
+    if (d1Undo.ok) {
+      evictLegacyMemoryUser(ctx.userId);
+      revalidatePath("/", "layout");
+      return { ok: true, message: `Desfeito: ${d1Undo.undoneLabel}` };
+    }
+  }
+
   if (!ws.lastUndoAction) {
     return {
       ok: false,

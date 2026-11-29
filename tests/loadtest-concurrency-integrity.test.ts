@@ -189,20 +189,23 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
   });
 
   it("reconcilia edições concorrentes de prateleiras sem perder livros, sem livro em duas prateleiras e com posições 0..N-1 contíguas", async () => {
-    const store = getMemoryStore();
-    const ws = store.usersById.get("user-loadtest-301")!;
-    const totalBooksBefore = ws.items.length;
-    const allIdsBefore = new Set(ws.items.map((it) => it.id));
+    const repo = createUserRepository("user-loadtest-301");
+    const itemsBefore = await repo.getLibraryItems();
+    const totalBooksBefore = itemsBefore.length;
+    const allIdsBefore = new Set(itemsBefore.map((it) => it.id));
 
     // 1. Submete reorderShelfBooksAction com IDs duplicados (simulando conflito de duas abas)
-    const firstThree = ws.items.slice(0, 3).map((it) => it.id);
+    const firstThree = itemsBefore.slice(0, 3).map((it) => it.id);
     const reorderRes = await reorderShelfBooksAction({
       itemIds: [firstThree[2]!, firstThree[0]!, firstThree[2]!, firstThree[1]!],
     });
     expect(reorderRes.ok).toBe(true);
-    expect(ws.items.length).toBe(totalBooksBefore);
-    expect(new Set(ws.items.map((it) => it.id)).size).toBe(allIdsBefore.size);
-    expect(ws.items.map((it) => it.shelfPosition)).toEqual(
+    const itemsAfterReorder = await repo.getLibraryItems();
+    expect(itemsAfterReorder.length).toBe(totalBooksBefore);
+    expect(new Set(itemsAfterReorder.map((it) => it.id)).size).toBe(
+      allIdsBefore.size
+    );
+    expect(itemsAfterReorder.map((it) => it.shelfPosition)).toEqual(
       Array.from({ length: totalBooksBefore }, (_, i) => i)
     );
 
@@ -246,9 +249,12 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
       orderedItemIds: [firstThree[1]!, firstThree[1]!, firstThree[0]!],
     });
     expect(saveRes.ok).toBe(true);
-    expect(ws.items.length).toBe(totalBooksBefore);
-    expect(new Set(ws.items.map((it) => it.id)).size).toBe(totalBooksBefore);
-    expect(ws.items.map((it) => it.shelfPosition)).toEqual(
+    const wsAfterSave = getMemoryStore().usersById.get("user-loadtest-301")!;
+    expect(wsAfterSave.items.length).toBe(totalBooksBefore);
+    expect(new Set(wsAfterSave.items.map((it) => it.id)).size).toBe(
+      totalBooksBefore
+    );
+    expect(wsAfterSave.items.map((it) => it.shelfPosition)).toEqual(
       Array.from({ length: totalBooksBefore }, (_, i) => i)
     );
   });
