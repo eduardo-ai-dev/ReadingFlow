@@ -1,7 +1,13 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  real,
+  blob,
+} from "drizzle-orm/sqlite-core";
 
 /**
- * readingflow · Drizzle ORM Schema (alinhado à migração 0003_composite_fks.sql)
+ * readingflow · Drizzle ORM Schema (alinhado às migrações 0003_composite_fks.sql e 0004_cover_files.sql)
  * Tabelas relacionais estritas para Cloudflare D1 / SQLite com FKs compostas `(..., user_id)`.
  * ZERO concatenação de strings: todas as queries utilizam os seletores tipados do Drizzle.
  */
@@ -242,4 +248,16 @@ export const importJobsTable = sqliteTable("import_jobs", {
   pendingReviewJson: text("pending_review_json").notNull().default("[]"),
   createdIdsJson: text("created_ids_json").notNull().default("{}"),
   createdAt: text("created_at").notNull(),
+});
+
+export const coverFilesTable = sqliteTable("cover_files", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  editionId: text("edition_id").notNull(),
+  contentType: text("content_type").notNull(),
+  bytes: blob("bytes", { mode: "buffer" }).notNull(),
+  byteSize: integer("byte_size").notNull(),
+  sha256: text("sha256").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
 });

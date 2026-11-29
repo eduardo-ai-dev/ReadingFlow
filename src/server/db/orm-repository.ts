@@ -172,6 +172,7 @@ export async function ormDeleteUser(id: string, accountHmac?: string) {
       : [
           d1.prepare("DELETE FROM auth_secrets WHERE user_id = ?").bind(userId),
         ]),
+    d1.prepare("DELETE FROM cover_files WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM undo_snapshots WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM import_jobs WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM user_settings WHERE user_id = ?").bind(userId),
@@ -2182,10 +2183,248 @@ export async function ormFindEditionByIsbn(
   };
 }
 
+export type CoverFileAllowedContentType =
+  "image/webp" | "image/jpeg" | "image/png";
+
+export interface CoverFileUpsertInput {
+  id: string;
+  editionId: string;
+  contentType: CoverFileAllowedContentType;
+  bytes: Uint8Array;
+  byteSize: number;
+  sha256: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CoverFileRecord {
+  id: string;
+  userId: string;
+  editionId: string;
+  contentType: CoverFileAllowedContentType;
+  bytes: Uint8Array;
+  byteSize: number;
+  sha256: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CoverQuotaUsage {
+  count: number;
+  totalBytes: number;
+}
+
+function normalizeD1Blob(raw: unknown): Uint8Array | null {
+  if (!raw) return null;
+  if (raw instanceof Uint8Array) return raw;
+  if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+  if (Array.isArray(raw)) {
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) {
+      out[i] = Number(raw[i]) & 0xff;
+    }
+    return out;
+  }
+  if (ArrayBuffer.isView(raw)) {
+    return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+  }
+  return null;
+}
+
+function normalizeCoverFileContentType(
+  raw: unknown
+): CoverFileAllowedContentType | null {
+  if (raw === "image/webp" || raw === "image/jpeg" || raw === "image/png") {
+    return raw;
+  }
+  return null;
+}
+
+function buildUpsertCoverFileStmt(
+  d1: ReturnType<typeof getD1Database>,
+  safeUserId: string,
+  file: CoverFileUpsertInput
+) {
+  return d1
+    .prepare(
+      `INSERT INTO cover_files (
+        id, user_id, edition_id, content_type, bytes, byte_size, sha256, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, edition_id) DO UPDATE SET
+        id = excluded.id,
+        content_type = excluded.content_type,
+        bytes = excluded.bytes,
+        byte_size = excluded.byte_size,
+        sha256 = excluded.sha256,
+        updated_at = excluded.updated_at`
+    )
+    .bind(
+      file.id,
+      safeUserId,
+      file.editionId,
+      file.contentType,
+      file.bytes,
+      file.byteSize,
+      file.sha256,
+      file.createdAt,
+      file.updatedAt
+    );
+}
+
+/**
+ * ÚNICA consulta autorizada a ler a coluna `bytes` de `cover_files`.
+ * Deve ser chamada exclusivamente pela rota dedicada `/api/covers/file/...`.
+ */
+export async function ormGetCoverFileByEdition(
+  userId: string,
+  editionId: string
+): Promise<CoverFileRecord | null> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const safeEditionId = editionId.trim();
+  if (!safeEditionId) return null;
+
+  const d1 = getD1Database();
+  const row = await d1
+    .prepare(
+      `SELECT id, user_id, edition_id, content_type, bytes, byte_size, sha256, created_at, updated_at
+       FROM cover_files
+       WHERE user_id = ? AND edition_id = ?
+       LIMIT 1`
+    )
+    .bind(safeUserId, safeEditionId)
+    .first<Record<string, unknown>>();
+
+  if (!row) return null;
+  const contentType = normalizeCoverFileContentType(row.content_type);
+  const bytes = normalizeD1Blob(row.bytes);
+  if (!contentType || !bytes || bytes.byteLength === 0) return null;
+
+  return {
+    id: String(row.id ?? ""),
+    userId: String(row.user_id ?? safeUserId),
+    editionId: String(row.edition_id ?? safeEditionId),
+    contentType,
+    bytes,
+    byteSize: Number(row.byte_size ?? bytes.byteLength),
+    sha256: String(row.sha256 ?? ""),
+    createdAt: String(row.created_at ?? ""),
+    updatedAt: String(row.updated_at ?? ""),
+  };
+}
+
+/** Verifica existência em `cover_files` sem jamais ler `bytes`. */
+export async function ormHasCoverFileForEdition(
+  userId: string,
+  editionId: string
+): Promise<boolean> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const safeEditionId = editionId.trim();
+  if (!safeEditionId) return false;
+
+  const d1 = getD1Database();
+  const row = await d1
+    .prepare(
+      `SELECT 1 AS found FROM cover_files WHERE user_id = ? AND edition_id = ? LIMIT 1`
+    )
+    .bind(safeUserId, safeEditionId)
+    .first<{ found: number }>();
+
+  return Boolean(row?.found);
+}
+
+/** Lista IDs de edições que possuem arquivo em `cover_files`, sem ler `bytes`. */
+export async function ormGetCoverFileEditionIds(
+  userId: string
+): Promise<string[]> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const d1 = getD1Database();
+  const res = await d1
+    .prepare(`SELECT edition_id FROM cover_files WHERE user_id = ?`)
+    .bind(safeUserId)
+    .all<{ edition_id: string }>();
+
+  return (res.results ?? [])
+    .map((r) => String(r.edition_id ?? ""))
+    .filter(Boolean);
+}
+
+/** Lê apenas `byte_size` de uma edição existente (para cálculo delta de cota), sem ler `bytes`. */
+export async function ormGetCoverFileByteSize(
+  userId: string,
+  editionId: string
+): Promise<number | null> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const safeEditionId = editionId.trim();
+  if (!safeEditionId) return null;
+
+  const d1 = getD1Database();
+  const row = await d1
+    .prepare(
+      `SELECT byte_size FROM cover_files WHERE user_id = ? AND edition_id = ? LIMIT 1`
+    )
+    .bind(safeUserId, safeEditionId)
+    .first<{ byte_size: number }>();
+
+  return row ? Number(row.byte_size ?? 0) : null;
+}
+
+/** Calcula uso de cota do usuário (contagem + bytes totais) via índice, sem ler `bytes`. */
+export async function ormGetUserCoverQuotaUsage(
+  userId: string
+): Promise<CoverQuotaUsage> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const d1 = getD1Database();
+  const row = await d1
+    .prepare(
+      `SELECT COUNT(*) AS cnt, COALESCE(SUM(byte_size), 0) AS total_bytes
+       FROM cover_files
+       WHERE user_id = ?`
+    )
+    .bind(safeUserId)
+    .first<{ cnt: number; total_bytes: number }>();
+
+  return {
+    count: Number(row?.cnt ?? 0),
+    totalBytes: Number(row?.total_bytes ?? 0),
+  };
+}
+
+/** Calcula uso global de armazenamento de capas no D1, sem ler `bytes`. */
+export async function ormGetGlobalCoverQuotaUsage(): Promise<CoverQuotaUsage> {
+  const d1 = getD1Database();
+  const row = await d1
+    .prepare(
+      `SELECT COUNT(*) AS cnt, COALESCE(SUM(byte_size), 0) AS total_bytes
+       FROM cover_files`
+    )
+    .first<{ cnt: number; total_bytes: number }>();
+
+  return {
+    count: Number(row?.cnt ?? 0),
+    totalBytes: Number(row?.total_bytes ?? 0),
+  };
+}
+
+export async function ormDeleteCoverFileByEdition(
+  userId: string,
+  editionId: string
+): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const safeEditionId = editionId.trim();
+  if (!safeEditionId) return;
+
+  const d1 = getD1Database();
+  await d1
+    .prepare(`DELETE FROM cover_files WHERE user_id = ? AND edition_id = ?`)
+    .bind(safeUserId, safeEditionId)
+    .run();
+}
+
 export async function ormBatchCreateCatalogEntry(params: {
   userId: string;
   newWork?: Work;
   newEdition?: Edition;
+  upsertCoverFile?: CoverFileUpsertInput;
   newItem?: {
     item: LibraryItem;
     cover?: {
@@ -2272,6 +2511,12 @@ export async function ormBatchCreateCatalogEntry(params: {
           ed.source ?? "manual",
           ed.createdAt
         )
+    );
+  }
+
+  if (params.upsertCoverFile) {
+    stmts.push(
+      buildUpsertCoverFileStmt(d1, safeUserId, params.upsertCoverFile)
     );
   }
 
@@ -2410,6 +2655,8 @@ export async function ormBatchUpdateBookMetadata(params: {
   work: Work;
   edition: Edition;
   coverChanged: boolean;
+  upsertCoverFile?: CoverFileUpsertInput;
+  deleteCoverFileEditionId?: string;
   item?: LibraryItem;
   affectedEditionItemIds?: string[];
   updatedReadings?: Reading[];
@@ -2468,6 +2715,18 @@ export async function ormBatchUpdateBookMetadata(params: {
         safeUserId
       )
   );
+
+  if (params.upsertCoverFile) {
+    stmts.push(
+      buildUpsertCoverFileStmt(d1, safeUserId, params.upsertCoverFile)
+    );
+  } else if (params.deleteCoverFileEditionId) {
+    stmts.push(
+      d1
+        .prepare(`DELETE FROM cover_files WHERE user_id = ? AND edition_id = ?`)
+        .bind(safeUserId, params.deleteCoverFileEditionId)
+    );
+  }
 
   if (params.coverChanged && params.affectedEditionItemIds) {
     for (const itemId of params.affectedEditionItemIds) {
@@ -2571,6 +2830,8 @@ export async function ormBatchUpdateEditionCovers(params: {
     spineColor: string | null;
     spineAccent: string | null;
   }>;
+  upsertCoverFile?: CoverFileUpsertInput;
+  deleteCoverFileEditionIds?: string[];
   undo?: UndoSnapshotRecord;
 }): Promise<void> {
   const safeUserId = assertNonEmptyUserId(params.userId);
@@ -2620,6 +2881,24 @@ export async function ormBatchUpdateEditionCovers(params: {
     );
   }
 
+  if (params.upsertCoverFile) {
+    stmts.push(
+      buildUpsertCoverFileStmt(d1, safeUserId, params.upsertCoverFile)
+    );
+  }
+
+  if (params.deleteCoverFileEditionIds?.length) {
+    for (const delEditionId of params.deleteCoverFileEditionIds) {
+      stmts.push(
+        d1
+          .prepare(
+            `DELETE FROM cover_files WHERE user_id = ? AND edition_id = ?`
+          )
+          .bind(safeUserId, delEditionId)
+      );
+    }
+  }
+
   if (params.undo) {
     const u = params.undo;
     stmts.push(
@@ -2654,6 +2933,7 @@ export async function ormBatchRemoveLibraryItem(params: {
   userId: string;
   itemId: string;
   affectedReadingIds: string[];
+  deleteCoverFileEditionId?: string;
   undo?: UndoSnapshotRecord;
 }): Promise<void> {
   const safeUserId = assertNonEmptyUserId(params.userId);
@@ -2663,6 +2943,13 @@ export async function ormBatchRemoveLibraryItem(params: {
       .prepare("DELETE FROM library_items WHERE id = ? AND user_id = ?")
       .bind(params.itemId, safeUserId),
   ];
+  if (params.deleteCoverFileEditionId) {
+    stmts.push(
+      d1
+        .prepare("DELETE FROM cover_files WHERE user_id = ? AND edition_id = ?")
+        .bind(safeUserId, params.deleteCoverFileEditionId)
+    );
+  }
   for (const rid of params.affectedReadingIds) {
     stmts.push(
       d1
@@ -3497,6 +3784,7 @@ export async function ormBatchRestoreBackup(params: {
   const safeUserId = assertNonEmptyUserId(params.userId);
   const d1 = getD1Database();
   const stmts: ReturnType<typeof d1.prepare>[] = [
+    d1.prepare("DELETE FROM cover_files WHERE user_id = ?").bind(safeUserId),
     d1.prepare("DELETE FROM undo_snapshots WHERE user_id = ?").bind(safeUserId),
     d1.prepare("DELETE FROM wishlist WHERE user_id = ?").bind(safeUserId),
     d1.prepare("DELETE FROM goals WHERE user_id = ?").bind(safeUserId),
@@ -3898,6 +4186,18 @@ export function createUserRepository(rawUserId: string) {
       ormInsertImportJob({ ...job, userId }),
     updateImportJobStatus: (jobId: string, status: ImportJob["status"]) =>
       ormUpdateImportJobStatus(jobId, userId, status),
+
+    getCoverFileByEdition: (editionId: string) =>
+      ormGetCoverFileByEdition(userId, editionId),
+    hasCoverFileForEdition: (editionId: string) =>
+      ormHasCoverFileForEdition(userId, editionId),
+    getCoverFileEditionIds: () => ormGetCoverFileEditionIds(userId),
+    getCoverFileByteSize: (editionId: string) =>
+      ormGetCoverFileByteSize(userId, editionId),
+    getUserCoverQuotaUsage: () => ormGetUserCoverQuotaUsage(userId),
+    getGlobalCoverQuotaUsage: () => ormGetGlobalCoverQuotaUsage(),
+    deleteCoverFileByEdition: (editionId: string) =>
+      ormDeleteCoverFileByEdition(userId, editionId),
 
     getBookDetailById: (id: string) => ormGetBookDetailById(userId, id),
     findEditionByIsbn: (isbn13: string) => ormFindEditionByIsbn(userId, isbn13),
