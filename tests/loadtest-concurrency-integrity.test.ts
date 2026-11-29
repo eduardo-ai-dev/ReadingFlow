@@ -124,9 +124,10 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
   });
 
   it("torna finishReadingAction idempotente sob duplo clique, sem duplicar dailyLogs nem sobrescrever snapshot de undo", async () => {
-    const store = getMemoryStore();
-    const ws = store.usersById.get("user-loadtest-301")!;
-    const activeReading = ws.readings.find((r) => r.status === "reading")!;
+    const repo = createUserRepository("user-loadtest-301");
+    const activeReading = (await repo.getReadings()).find(
+      (r) => r.status === "reading"
+    )!;
     expect(activeReading).toBeDefined();
 
     const logsBefore = activeReading.dailyLogs?.length ?? 0;
@@ -138,21 +139,29 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
 
     expect(finA.ok).toBe(true);
     expect(finB.ok).toBe(true);
-    const updatedReading = ws.readings.find((r) => r.id === activeReading.id)!;
+    const updatedReading = (await repo.getReadings()).find(
+      (r) => r.id === activeReading.id
+    )!;
     expect(updatedReading.status).toBe("finished");
     // O segundo clique não pode adicionar um dailyLog extra nem destruir o snapshot anterior
     const logsAfterFirst = updatedReading.dailyLogs?.length ?? 0;
     expect(logsAfterFirst).toBeLessThanOrEqual(logsBefore + 1);
-    const undoSnapReading = ws.lastUndoAction?.restoreSnapshot.readings.find(
-      (r) => r.id === activeReading.id
-    );
-    expect(undoSnapReading?.status).toBe("reading");
+    const undoSnap = await repo.getUndoSnapshot();
+    expect(undoSnap).not.toBeNull();
+    const undoPayload = JSON.parse(undoSnap!.payloadJson) as {
+      kind: string;
+      previousReading?: { id: string; status: string };
+    };
+    expect(undoPayload.kind).toBe("reading_upsert");
+    expect(undoPayload.previousReading?.status).toBe("reading");
 
     const thirdCall = await finishReadingAction({
       readingId: activeReading.id,
     });
     expect(thirdCall.ok).toBe(true);
-    const afterThird = ws.readings.find((r) => r.id === activeReading.id)!;
+    const afterThird = (await repo.getReadings()).find(
+      (r) => r.id === activeReading.id
+    )!;
     expect(afterThird.dailyLogs?.length ?? 0).toBe(logsAfterFirst);
   });
 

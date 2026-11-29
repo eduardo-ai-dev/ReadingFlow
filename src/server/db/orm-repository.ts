@@ -2759,6 +2759,140 @@ export async function ormBatchUpdateBookSpineColor(params: {
   await d1.batch(stmts);
 }
 
+export async function ormBatchInsertReadingWithUndo(params: {
+  userId: string;
+  reading: Reading;
+  undo?: UndoSnapshotRecord;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const r = params.reading;
+  const stmts: ReturnType<typeof d1.prepare>[] = [
+    d1
+      .prepare(
+        `INSERT INTO readings (
+          id, user_id, work_id, edition_id, library_item_id, format, status,
+          started_on, finished_on, progress_unit, progress_value, progress_total,
+          daily_logs_json, counts_for_goals, notes, abandon_reason, import_batch_id,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        r.id,
+        safeUserId,
+        r.workId,
+        r.editionId ?? null,
+        r.libraryItemId ?? null,
+        r.format,
+        r.status,
+        r.startedOn ?? null,
+        r.finishedOn ?? null,
+        r.progressUnit,
+        r.progressValue,
+        r.progressTotal ?? null,
+        JSON.stringify(r.dailyLogs ?? []),
+        r.countsForGoals ? 1 : 0,
+        r.notes ?? null,
+        r.abandonReason ?? null,
+        r.importBatchId ?? null,
+        r.createdAt,
+        r.updatedAt
+      ),
+  ];
+
+  if (params.undo) {
+    const u = params.undo;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             id = excluded.id,
+             label = excluded.label,
+             payload_json = excluded.payload_json,
+             created_at_ms = excluded.created_at_ms,
+             expires_at_ms = excluded.expires_at_ms`
+        )
+        .bind(
+          safeUserId,
+          u.id,
+          u.label,
+          u.payloadJson,
+          u.createdAtMs,
+          u.expiresAtMs
+        )
+    );
+  }
+
+  await d1.batch(stmts);
+}
+
+export async function ormBatchUpdateReadingWithUndo(params: {
+  userId: string;
+  reading: Reading;
+  undo?: UndoSnapshotRecord;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const r = params.reading;
+  const stmts: ReturnType<typeof d1.prepare>[] = [
+    d1
+      .prepare(
+        `UPDATE readings SET edition_id = ?, library_item_id = ?, format = ?, status = ?,
+         started_on = ?, finished_on = ?, progress_unit = ?, progress_value = ?,
+         progress_total = ?, daily_logs_json = ?, counts_for_goals = ?, notes = ?,
+         abandon_reason = ?, updated_at = ?
+         WHERE id = ? AND user_id = ?`
+      )
+      .bind(
+        r.editionId ?? null,
+        r.libraryItemId ?? null,
+        r.format,
+        r.status,
+        r.startedOn ?? null,
+        r.finishedOn ?? null,
+        r.progressUnit,
+        r.progressValue,
+        r.progressTotal ?? null,
+        JSON.stringify(r.dailyLogs ?? []),
+        r.countsForGoals ? 1 : 0,
+        r.notes ?? null,
+        r.abandonReason ?? null,
+        r.updatedAt,
+        r.id,
+        safeUserId
+      ),
+  ];
+
+  if (params.undo) {
+    const u = params.undo;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             id = excluded.id,
+             label = excluded.label,
+             payload_json = excluded.payload_json,
+             created_at_ms = excluded.created_at_ms,
+             expires_at_ms = excluded.expires_at_ms`
+        )
+        .bind(
+          safeUserId,
+          u.id,
+          u.label,
+          u.payloadJson,
+          u.createdAtMs,
+          u.expiresAtMs
+        )
+    );
+  }
+
+  await d1.batch(stmts);
+}
+
 /**
  * Fábrica de repositório D1 estritamente escopada a um único `userId` (`repo(userId)`).
  * Toda leitura e mutação fixa o `userId` no servidor, bloqueando acesso cruzado entre contas.
@@ -2891,6 +3025,18 @@ export function createUserRepository(rawUserId: string) {
     batchUpdateBookSpineColor: (
       params: Omit<Parameters<typeof ormBatchUpdateBookSpineColor>[0], "userId">
     ) => ormBatchUpdateBookSpineColor({ ...params, userId }),
+    batchInsertReadingWithUndo: (
+      params: Omit<
+        Parameters<typeof ormBatchInsertReadingWithUndo>[0],
+        "userId"
+      >
+    ) => ormBatchInsertReadingWithUndo({ ...params, userId }),
+    batchUpdateReadingWithUndo: (
+      params: Omit<
+        Parameters<typeof ormBatchUpdateReadingWithUndo>[0],
+        "userId"
+      >
+    ) => ormBatchUpdateReadingWithUndo({ ...params, userId }),
     loadWorkspace: () => ormLoadUserWorkspace(userId),
   };
 }

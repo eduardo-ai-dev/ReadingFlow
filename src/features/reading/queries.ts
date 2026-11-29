@@ -1,11 +1,19 @@
 import "server-only";
-import { requireAuthenticatedWorkspace } from "@/server/store/memory-repository";
+import { cache } from "react";
+import {
+  loadRequestEditions,
+  loadRequestLibraryItemsWithCovers,
+  loadRequestReadings,
+  loadRequestReviews,
+  loadRequestWorks,
+  requireAuthenticatedRequestContext,
+} from "@/server/db/request-context";
 import { computeReadingPercent } from "@/features/reading/rules";
 import {
   indexEditionsByWorkId,
   resolveWorkCoverEdition,
 } from "@/features/catalog/cover-url";
-import type { Edition, Reading, Review, Work } from "@/lib/domain";
+import type { Edition, LibraryItem, Reading, Review, Work } from "@/lib/domain";
 
 export interface EnrichedReadingEntry {
   reading: Reading;
@@ -17,27 +25,22 @@ export interface EnrichedReadingEntry {
   isReread: boolean;
 }
 
-export async function getReadingsOverview(): Promise<{
-  active: EnrichedReadingEntry[];
-  paused: EnrichedReadingEntry[];
-  finished: EnrichedReadingEntry[];
-  abandoned: EnrichedReadingEntry[];
-  unreadOwnedWorks: Array<{
-    work: Work;
-    edition: Edition;
-    itemId: string;
-    primaryAuthor: string;
-  }>;
-}> {
-  const ws = await requireAuthenticatedWorkspace();
-  const worksById = new Map(ws.works.map((w) => [w.id, w]));
-  const editionsById = new Map(ws.editions.map((e) => [e.id, e]));
-  const editionsByWorkId = indexEditionsByWorkId(ws.editions);
-  const reviewsByWorkId = new Map(ws.reviews.map((r) => [r.workId, r]));
+function buildReadingsOverview(params: {
+  works: Work[];
+  editions: Edition[];
+  items: LibraryItem[];
+  readings: Reading[];
+  reviews: Review[];
+}) {
+  const { works, editions, items, readings, reviews } = params;
+  const worksById = new Map(works.map((w) => [w.id, w]));
+  const editionsById = new Map(editions.map((e) => [e.id, e]));
+  const editionsByWorkId = indexEditionsByWorkId(editions);
+  const reviewsByWorkId = new Map(reviews.map((r) => [r.workId, r]));
 
   // Count finished chronological order per work to flag rereads
   const finishedByWork = new Map<string, string[]>();
-  for (const r of [...ws.readings].sort((a, b) =>
+  for (const r of [...readings].sort((a, b) =>
     (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
   )) {
     if (r.status === "finished") {
@@ -48,7 +51,7 @@ export async function getReadingsOverview(): Promise<{
   }
 
   const enriched: EnrichedReadingEntry[] = [];
-  for (const reading of [...ws.readings].sort((a, b) =>
+  for (const reading of [...readings].sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt)
   )) {
     const work = worksById.get(reading.workId);
@@ -56,7 +59,7 @@ export async function getReadingsOverview(): Promise<{
     const edition = resolveWorkCoverEdition({
       workId: work.id,
       preferredEditionId: reading.editionId,
-      editions: ws.editions,
+      editions,
       editionsById,
       editionsByWorkId,
     });
@@ -94,7 +97,7 @@ export async function getReadingsOverview(): Promise<{
     });
   }
 
-  const startedOrFinishedWorkIds = new Set(ws.readings.map((r) => r.workId));
+  const startedOrFinishedWorkIds = new Set(readings.map((r) => r.workId));
   const unreadOwnedWorks: Array<{
     work: Work;
     edition: Edition;
@@ -102,7 +105,7 @@ export async function getReadingsOverview(): Promise<{
     primaryAuthor: string;
   }> = [];
 
-  for (const item of ws.items) {
+  for (const item of items) {
     if (item.status !== "owned") continue;
     const edition = editionsById.get(item.editionId);
     if (!edition) continue;
@@ -126,4 +129,62 @@ export async function getReadingsOverview(): Promise<{
     abandoned: enriched.filter((e) => e.reading.status === "abandoned"),
     unreadOwnedWorks,
   };
+}
+
+const getRequestReadingsOverview = cache(async (userId: string) => {
+  const [works, rawEditions, itemsRes, readings, reviews] = await Promise.all([
+    loadRequestWorks(userId),
+    loadRequestEditions(userId),
+    loadRequestLibraryItemsWithCovers(userId),
+    loadRequestReadings(userId),
+    loadRequestReviews(userId),
+  ]);
+
+  const editions = rawEditions.map((ed) => {
+    const ov = itemsRes.coverByEditionId.get(ed.id);
+    if (!ov) return ed;
+    return {
+      ...ed,
+      coverUrl: ov.coverUrl ?? ed.coverUrl,
+      coverSource: ov.coverSource ?? ed.coverSource,
+      coverLocked: ov.coverLocked || Boolean(ed.coverLocked),
+      coverSelectedAt: ov.coverSelectedAt ?? ed.coverSelectedAt,
+      coverColor: ov.spineColor ?? ed.coverColor,
+      coverAccentColor: ov.spineAccent ?? ed.coverAccentColor,
+    };
+  });
+
+  return buildReadingsOverview({
+    works,
+    editions,
+    items: itemsRes.items,
+    readings,
+    reviews,
+  });
+});
+
+export async function getReadingsOverview(): Promise<{
+  active: EnrichedReadingEntry[];
+  paused: EnrichedReadingEntry[];
+  finished: EnrichedReadingEntry[];
+  abandoned: EnrichedReadingEntry[];
+  unreadOwnedWorks: Array<{
+    work: Work;
+    edition: Edition;
+    itemId: string;
+    primaryAuthor: string;
+  }>;
+}> {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
+    const ws = ctx.demoWorkspace;
+    return buildReadingsOverview({
+      works: ws.works,
+      editions: ws.editions,
+      items: ws.items,
+      readings: ws.readings,
+      reviews: ws.reviews,
+    });
+  }
+  return getRequestReadingsOverview(ctx.userId);
 }

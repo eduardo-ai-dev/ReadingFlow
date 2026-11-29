@@ -18,27 +18,40 @@ import { updateReadingProgressAction } from "@/features/reading/actions";
 import {
   SESSION_COOKIE_NAME,
   getDemoWorkspaceSnapshot,
-  getMemoryStore,
 } from "@/server/store/memory-repository";
+import {
+  createUserRepository,
+  ormCreateSession,
+  ormDeleteUser,
+  ormSeedWorkspace,
+} from "@/server/db/orm-repository";
 
 const TEST_USER_ID = "user-test-progress";
 
 describe("Validação estrita e conversão de unidade em updateReadingProgressAction", () => {
   beforeEach(async () => {
     cookieJar.clear();
-    const store = getMemoryStore();
     const ws = getDemoWorkspaceSnapshot();
     ws.profile.id = TEST_USER_ID;
     ws.profile.email = "progress@teste.local";
+    for (const w of ws.works) w.ownerId = TEST_USER_ID;
+    for (const e of ws.editions) e.ownerId = TEST_USER_ID;
+    for (const s of ws.shelves) s.userId = TEST_USER_ID;
+    for (const i of ws.items) i.userId = TEST_USER_ID;
     for (const r of ws.readings) r.userId = TEST_USER_ID;
-    store.usersById.set(TEST_USER_ID, ws);
-    store.sessions.set("tok-progress", TEST_USER_ID);
-    cookieJar.set(SESSION_COOKIE_NAME, "tok-progress");
+    for (const rev of ws.reviews) rev.userId = TEST_USER_ID;
+    for (const g of ws.goals) g.userId = TEST_USER_ID;
+    for (const wish of ws.wishlist) wish.userId = TEST_USER_ID;
 
     const r = ws.readings.find((item) => item.id === "read-grande-sertao")!;
     r.progressUnit = "pages";
     r.progressValue = 248;
     r.progressTotal = 560;
+
+    await ormDeleteUser(TEST_USER_ID);
+    await ormSeedWorkspace(ws);
+    await ormCreateSession("tok-progress", TEST_USER_ID);
+    cookieJar.set(SESSION_COOKIE_NAME, "tok-progress");
   });
 
   it("rejeita negativo, decimal, páginas > total e porcentagem > 100 sem clamp silencioso", async () => {
@@ -70,9 +83,11 @@ describe("Validação estrita e conversão de unidade em updateReadingProgressAc
     });
     expect(overPct.ok).toBe(false);
 
-    // Valor original preservado intacto
-    const ws = getMemoryStore().usersById.get(TEST_USER_ID)!;
-    const r = ws.readings.find((item) => item.id === "read-grande-sertao")!;
+    // Valor original preservado intacto no D1
+    const repo = createUserRepository(TEST_USER_ID);
+    const r = (await repo.getReadings()).find(
+      (item) => item.id === "read-grande-sertao"
+    )!;
     expect(r.progressValue).toBe(248);
     expect(r.progressUnit).toBe("pages");
   });
