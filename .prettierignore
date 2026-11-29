@@ -10,4 +10,5 @@ test-results
 .docs
 skills-lock.json
 package-lock.json
+src/server/landing/landing-layouts.generated.ts
 
