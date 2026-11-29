@@ -12,6 +12,7 @@ import {
 import { RotateCw, X } from "lucide-react";
 import type { RoomBook } from "@/features/shelves/room-books";
 import { ptBR } from "@/lib/i18n/pt-BR";
+import { buildAuthHrefWithNext } from "@/features/auth/rules";
 
 interface BookShowcaseModalProps {
   book: RoomBook | null;
@@ -205,7 +206,9 @@ export function BookShowcaseModal({
 
                   {/* Face 3: Lombada */}
                   <div className="rf-face-spine-left-full">
-                    <span className="rf-showcase-spine-title">{book.title}</span>
+                    <span className="rf-showcase-spine-title">
+                      {book.title}
+                    </span>
                   </div>
 
                   {/* Faces 4, 5, 6: Bloco de páginas */}
@@ -309,7 +312,7 @@ export function BookShowcaseModal({
 
                 {!isAuthenticated ? (
                   <Link
-                    href="/entrar"
+                    href={buildAuthHrefWithNext("/entrar", "/estantes")}
                     className="inline-flex min-h-[42px] items-center justify-center rounded-full border border-[rgba(196,167,125,0.4)] bg-transparent px-4 text-xs sm:text-sm font-semibold text-[#F4EFE6] hover:bg-[rgba(196,167,125,0.12)]"
                   >
                     {ptBR.landingRoom.primaryCta}
@@ -335,4 +338,3 @@ export function BookShowcaseModal({
     </AnimatePresence>
   );
 }
-

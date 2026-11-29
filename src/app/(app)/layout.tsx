@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentProfile, getUndoBannerInfo } from "@/features/auth/queries";
-import { resolveSafeRedirectTarget } from "@/features/auth/rules";
 import { DEMO_USER_ID } from "@/server/store/memory-repository";
 import { AppShell } from "@/components/AppShell";
 
@@ -19,12 +17,7 @@ export default async function AuthenticatedAppLayout({
 }) {
   const profile = await getCurrentProfile();
   if (!profile) {
-    const hdrs = await headers();
-    const rawOrigin = hdrs.get("x-rf-pathname");
-    const safeOrigin = resolveSafeRedirectTarget(rawOrigin, "");
-    redirect(
-      safeOrigin ? `/entrar?next=${encodeURIComponent(safeOrigin)}` : "/entrar"
-    );
+    redirect("/entrar");
   }
   const isDemo = profile.id === DEMO_USER_ID;
   if (!isDemo && !profile.onboardingCompleted) {

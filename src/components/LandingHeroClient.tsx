@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { ptBR } from "@/lib/i18n/pt-BR";
+import { buildAuthHrefWithNext } from "@/features/auth/rules";
 
 interface LandingHeroClientProps {
   isAuthenticated?: boolean;
@@ -81,7 +82,11 @@ export function LandingHeroClient({
           {/* Botão Primário Sólido "Abrir Minha Estante" (#C8A46E com texto #141514) */}
           <div className="rf-stagger-4 mt-6 flex flex-wrap items-center justify-center">
             <Link
-              href={isAuthenticated ? "/estantes" : "/entrar"}
+              href={
+                isAuthenticated
+                  ? "/estantes"
+                  : buildAuthHrefWithNext("/entrar", "/estantes")
+              }
               aria-label="Abrir Minha Estante"
               className="rf-cta-btn inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#C8A46E] px-8 py-3 font-sans text-[16px] font-semibold text-[#141514] shadow-[0_8px_24px_rgba(0,0,0,0.75)] hover:bg-[#DFBE88] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#141514] transition-all active:scale-[0.98]"
             >

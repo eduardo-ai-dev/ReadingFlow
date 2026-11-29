@@ -1,4 +1,7 @@
 const AUTH_LOOP_PREFIXES = ["/entrar", "/criar-conta", "/recuperar-senha"];
+const CONTROL_CHAR_OR_BACKSLASH_RE = /[\u0000-\u001F\u007F\\]/;
+const ENCODED_UNSAFE_REDIRECT_RE = /%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i;
+const PROTOCOL_PREFIX_RE = /^\/?[a-zA-Z][a-zA-Z\d+\-.]*:/;
 
 /**
  * Valida o parâmetro `?next=` contra Open Redirect e loops de autenticação.
@@ -8,20 +11,27 @@ export function resolveSafeRedirectTarget(
   rawNext: string | null | undefined,
   fallback = "/painel"
 ): string {
-  if (!rawNext) return fallback;
+  if (!rawNext || CONTROL_CHAR_OR_BACKSLASH_RE.test(rawNext)) {
+    return fallback;
+  }
   const trimmed = rawNext.trim();
   if (
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
     trimmed.startsWith("/\\") ||
-    /[\r\n\0\\]/.test(trimmed)
+    ENCODED_UNSAFE_REDIRECT_RE.test(trimmed) ||
+    PROTOCOL_PREFIX_RE.test(trimmed)
   ) {
     return fallback;
   }
 
   try {
     const parsed = new URL(trimmed, "https://readingflow.local");
-    if (parsed.origin !== "https://readingflow.local") {
+    if (
+      parsed.origin !== "https://readingflow.local" ||
+      parsed.username ||
+      parsed.password
+    ) {
       return fallback;
     }
     const isAuthLoop = AUTH_LOOP_PREFIXES.some(
@@ -35,6 +45,20 @@ export function resolveSafeRedirectTarget(
   } catch {
     return fallback;
   }
+}
+
+/**
+ * Monta URL de autenticação preservando `?next=` apenas quando o destino for interno e seguro.
+ */
+export function buildAuthHrefWithNext(
+  basePath: "/entrar" | "/criar-conta" | "/recuperar-senha",
+  rawNext: string | null | undefined
+): string {
+  const safeTarget = resolveSafeRedirectTarget(rawNext, "");
+  if (!safeTarget) {
+    return basePath;
+  }
+  return `${basePath}?next=${encodeURIComponent(safeTarget)}`;
 }
 
 export const CURRENT_TERMS_VERSION = "1.0";

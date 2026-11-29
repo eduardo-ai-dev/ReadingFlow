@@ -1,19 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Loader2, Mail } from "lucide-react";
 import { signUpAction } from "@/features/auth/actions";
-import { evaluatePasswordStrength } from "@/features/auth/rules";
+import {
+  buildAuthHrefWithNext,
+  evaluatePasswordStrength,
+  resolveSafeRedirectTarget,
+} from "@/features/auth/rules";
 import { DemoLoginButton } from "@/components/DemoLoginButton";
 import { useDemoEnabled } from "@/components/AuthDemoFlagContext";
 import { ExLibrisEmblem } from "@/components/ExLibrisEmblem";
 import { PasswordStrengthIndicator } from "@/components/PasswordStrengthIndicator";
 
-export default function SignUpPage() {
+function SignUpPageContent() {
   const router = useRouter();
   const demoEnabled = useDemoEnabled();
+  const searchParams = useSearchParams();
+  const rawNext = searchParams.get("next");
+  const nextTarget = resolveSafeRedirectTarget(rawNext);
+  const signInHref = buildAuthHrefWithNext("/entrar", rawNext);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -50,6 +58,7 @@ export default function SignUpPage() {
               variant="secondary"
               label="Explorar Biblioteca Demonstrativa"
               loadingLabel="Abrindo acervo demo..."
+              redirectTo={nextTarget}
               disabled={isBusy}
               onBeforeStart={() => {
                 setEmailError(null);
@@ -378,12 +387,20 @@ export default function SignUpPage() {
       <div className="mt-5 border-t border-[#2C221E]/15 pt-4 text-center font-sans text-xs text-[#2C221E]">
         Já tem uma biblioteca?{" "}
         <Link
-          href="/entrar"
+          href={signInHref}
           className="inline-flex min-h-[44px] items-center rounded-sm px-2 font-sans font-semibold text-[#722F3E] underline underline-offset-4 transition-colors hover:text-[#141514] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] lg:min-h-0 lg:px-1"
         >
           Entrar
         </Link>
       </div>
     </div>
+  );
+}
+
+export default function SignUpPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignUpPageContent />
+    </Suspense>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { Suspense, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -15,11 +16,16 @@ import {
   requestPasswordResetAction,
   resetPasswordAction,
 } from "@/features/auth/actions";
-import { evaluatePasswordStrength } from "@/features/auth/rules";
+import {
+  buildAuthHrefWithNext,
+  evaluatePasswordStrength,
+} from "@/features/auth/rules";
 import { ExLibrisEmblem } from "@/components/ExLibrisEmblem";
 import { PasswordStrengthIndicator } from "@/components/PasswordStrengthIndicator";
 
-export default function RecoverPasswordPage() {
+function RecoverPasswordPageContent() {
+  const searchParams = useSearchParams();
+  const signInHref = buildAuthHrefWithNext("/entrar", searchParams.get("next"));
   const [step, setStep] = useState<"request" | "confirm" | "done">("request");
   const [email, setEmail] = useState("");
   const [token, setToken] = useState("");
@@ -421,12 +427,20 @@ export default function RecoverPasswordPage() {
 
       <p className="mt-6 border-t border-[#2C221E]/12 pt-4 text-center font-sans text-xs text-[#2C221E]/85">
         <Link
-          href="/entrar"
+          href={signInHref}
           className="font-semibold text-[#722F3E] underline underline-offset-2 transition-colors hover:text-[#141514]"
         >
           ← Voltar para o login
         </Link>
       </p>
     </div>
+  );
+}
+
+export default function RecoverPasswordPage() {
+  return (
+    <Suspense fallback={null}>
+      <RecoverPasswordPageContent />
+    </Suspense>
   );
 }

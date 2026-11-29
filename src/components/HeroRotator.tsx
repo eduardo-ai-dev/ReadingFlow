@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
+import { buildAuthHrefWithNext } from "@/features/auth/rules";
 import { ptBR } from "@/lib/i18n/pt-BR";
 import type { LandingHeroLayout } from "@/lib/landing-layouts";
 import { useHeroRotator } from "@/hooks/useHeroRotator";
@@ -271,7 +272,11 @@ export function HeroRotator({
           {/* CTA Primário Camel (#C8A46E com texto Onyx #141514) */}
           <div className="mt-6 flex flex-wrap items-center justify-center">
             <Link
-              href={isAuthenticated ? "/estantes" : "/entrar"}
+              href={
+                isAuthenticated
+                  ? "/estantes"
+                  : buildAuthHrefWithNext("/entrar", "/estantes")
+              }
               aria-label="Abrir Minha Estante"
               className="rf-cta-btn inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#C8A46E] px-8 py-3 font-sans text-[15px] font-semibold text-[#141514] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-colors hover:bg-[#DFBE88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#141514]"
             >

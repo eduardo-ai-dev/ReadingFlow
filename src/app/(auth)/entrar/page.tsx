@@ -5,7 +5,10 @@ import { Suspense, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Loader2, Mail } from "lucide-react";
 import { signInWithEmailAction } from "@/features/auth/actions";
-import { resolveSafeRedirectTarget } from "@/features/auth/rules";
+import {
+  buildAuthHrefWithNext,
+  resolveSafeRedirectTarget,
+} from "@/features/auth/rules";
 import { DemoLoginButton } from "@/components/DemoLoginButton";
 import { useDemoEnabled } from "@/components/AuthDemoFlagContext";
 import { ExLibrisEmblem } from "@/components/ExLibrisEmblem";
@@ -14,7 +17,10 @@ function SignInPageContent() {
   const router = useRouter();
   const demoEnabled = useDemoEnabled();
   const searchParams = useSearchParams();
-  const nextTarget = resolveSafeRedirectTarget(searchParams.get("next"));
+  const rawNext = searchParams.get("next");
+  const nextTarget = resolveSafeRedirectTarget(rawNext);
+  const recoverHref = buildAuthHrefWithNext("/recuperar-senha", rawNext);
+  const signUpHref = buildAuthHrefWithNext("/criar-conta", rawNext);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -188,7 +194,7 @@ function SignInPageContent() {
               Senha
             </label>
             <Link
-              href="/recuperar-senha"
+              href={recoverHref}
               className="inline-flex min-h-[44px] lg:min-h-0 items-center rounded-sm px-1 font-sans text-xs font-semibold text-[#722F3E] no-underline transition-colors duration-200 hover:text-[#141514] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E]"
             >
               Esqueci a senha
@@ -321,7 +327,7 @@ function SignInPageContent() {
       <p className="mt-5 border-t border-[#2C221E]/15 pt-4 text-center font-sans text-xs text-[#2C221E]">
         Ainda não tem biblioteca?{" "}
         <Link
-          href="/criar-conta"
+          href={signUpHref}
           className="inline-flex min-h-[44px] items-center rounded-sm px-1 font-sans font-semibold text-[#722F3E] underline underline-offset-4 transition-colors hover:text-[#141514] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] lg:min-h-0"
         >
           Criar conta gratuita
