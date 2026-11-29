@@ -18,7 +18,6 @@ import {
   type CoverSearchCandidate,
 } from "@/features/catalog/cover-search-rules";
 import {
-  getFromUserCoverBucket,
   importCoverFromExternalUrl,
   isPrivateOrReservedIp,
   validateAndResolveSsrfSafeUrl,
@@ -436,7 +435,7 @@ describe("cover-search-rules", () => {
       }
     });
 
-    it("baixa imagem pública via HTTPS, bloqueia content-type inválido, re-encoda com sharp e salva no bucket do usuário", async () => {
+    it("baixa imagem pública via HTTPS, bloqueia content-type inválido, valida magic bytes e sinaliza normalização sem guardar em RAM", async () => {
       const samplePng = await sharp({
         create: { width: 420, height: 630, channels: 3, background: "#6E1E2A" },
       })
@@ -460,18 +459,12 @@ describe("cover-search-rules", () => {
         expect(okImport.dataUrl).toMatch(
           /^data:image\/(webp|png|jpeg);base64,/
         );
-        expect(okImport.bucketPath).toMatch(
-          /^covers\/user-demo-acervo\/ed-test-1-[0-9a-f]+\.(webp|png|jpg)$/
-        );
+        expect(okImport.mimeType).toBe("image/png");
+        expect(okImport.sha256).toMatch(/^[0-9a-f]{64}$/);
         expect(okImport.width).toBe(420);
         expect(okImport.height).toBe(630);
-
-        const stored = getFromUserCoverBucket(
-          "user-demo-acervo",
-          okImport.bucketPath
-        );
-        expect(stored).not.toBeNull();
-        expect(stored?.mimeType).toBe("image/png");
+        // 630px > 600px -> sinaliza normalização via Canvas no navegador antes de gravar no D1
+        expect(okImport.needsClientNormalization).toBe(true);
       }
 
       // Rejeita content-type text/html

@@ -218,7 +218,7 @@ describe("Etapa 2 — Auditoria RLS SQL, isolamento A/B na API, persistência de
         }),
       }
     );
-    expect(coverResB.status).toBe(403);
+    expect(coverResB.status).toBe(404);
     expect(coverResB.headers.get("cache-control")).toContain("private");
     expect(coverResB.headers.get("cache-control")).toContain("no-store");
 

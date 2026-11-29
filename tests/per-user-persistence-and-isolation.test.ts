@@ -131,11 +131,11 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
       params: Promise.resolve({
         userId: parts[4]!,
         editionId: parts[5]!,
-        fileName: parts[6]!,
+        fileName: parts[6]!.split("?")[0]!,
       }),
     };
 
-    // 1. Dono A acessa a capa -> 200 com Cache-Control private + ETag
+    // 1. Dono A acessa a capa -> 200 com Cache-Control private + ETag + CSP sandbox
     useSessionCookie(userA.sessionCookie);
     const resOwner = await getPrivateCoverRoute(
       new NextRequest(`http://localhost:3000${editionA.coverUrl}`),
@@ -143,6 +143,10 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
     );
     expect(resOwner.status).toBe(200);
     expect(resOwner.headers.get("cache-control")).toContain("private");
+    expect(resOwner.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; sandbox"
+    );
+    expect(resOwner.headers.get("x-content-type-options")).toBe("nosniff");
     const etag = resOwner.headers.get("etag");
     expect(etag).toBeTruthy();
 
@@ -163,7 +167,7 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
     );
     expect(resAnon.status).toBe(401);
 
-    // 4. Usuário B (também começa vazio) tenta acessar a capa de A -> 403
+    // 4. Usuário B (também começa vazio) tenta acessar a capa de A -> 404 (anti-IDOR)
     const userB = await createUser("iso-b");
     expect(userB.ws.works).toHaveLength(0);
     expect(userB.ws.items).toHaveLength(0);
@@ -173,7 +177,7 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
       new NextRequest(`http://localhost:3000${editionA.coverUrl}`),
       routeParams
     );
-    expect(resOtherUser.status).toBe(403);
+    expect(resOtherUser.status).toBe(404);
 
     // 5. Usuário B tenta alterar capa da edição de A -> negado
     const hijackCover = await updateEditionCoverAction({

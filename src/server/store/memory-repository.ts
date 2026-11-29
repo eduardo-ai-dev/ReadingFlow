@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -15,14 +14,12 @@ import type {
   ReadingGoal,
   Review,
   Shelf,
-  UploadedCoverRecord,
   UserProfile,
   UserSettings,
   WishlistItem,
   Work,
 } from "@/lib/domain";
 import { computeWorkFingerprint } from "@/features/catalog/rules";
-import { parseCoverDataUrl } from "@/features/catalog/cover-rules";
 import {
   clampPaperHsl,
   deriveSpineAccentHex,
@@ -37,7 +34,6 @@ import {
 } from "@/lib/themes/themes.config";
 import { formatDateInTimezone, shiftYmdDays } from "@/lib/dates";
 import { createLiveCatalogPipeline } from "@/server/catalog/providers";
-import { deleteUploadedCoversForEdition } from "@/server/store/uploaded-covers";
 import {
   ormFindSession,
   ormFindUserByEmail,
@@ -65,8 +61,6 @@ export interface UserWorkspaceData {
   importJobs: ImportJob[];
   /** Preferências persistidas por conta (`user_settings`: tema, arrumação 3D, sons ambiente, foco). */
   settings?: UserSettings;
-  /** Armazenamento privado de uploads de capa restrito ao dono (`{userId}/{editionId}/{fileName}`). */
-  uploadedCovers?: Record<string, UploadedCoverRecord>;
   lastUndoAction?: {
     id: string;
     label: string;
@@ -1067,87 +1061,7 @@ export function ensureWorkspaceSettings(ws: UserWorkspaceData): UserSettings {
       completedSteps: [],
     };
   }
-  if (!ws.uploadedCovers) {
-    ws.uploadedCovers = {};
-  }
   return ws.settings;
-}
-
-const MIME_TO_EXT: Record<UploadedCoverRecord["mimeType"], string> = {
-  "image/webp": "webp",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-};
-
-/**
- * Persiste uma capa enviada pelo usuário (`data:image/...`) no armazenamento privado
- * isolado por `{userId}/{editionId}/{fileName}` e retorna URL autenticada estável.
- */
-export function saveUserUploadedCover(
-  ws: UserWorkspaceData,
-  editionId: string,
-  dataUrl: string
-): { routeUrl: string; record: UploadedCoverRecord } | null {
-  const parsed = parseCoverDataUrl(dataUrl);
-  if (!parsed) return null;
-
-  ensureWorkspaceSettings(ws);
-  const hash = crypto
-    .createHash("sha256")
-    .update(parsed.base64)
-    .digest("hex")
-    .slice(0, 16);
-  const ext = MIME_TO_EXT[parsed.mime];
-  const fileName = `cover-${hash}.${ext}`;
-  const storageKey = `${ws.profile.id}/${editionId}/${fileName}`;
-  const record: UploadedCoverRecord = {
-    ownerId: ws.profile.id,
-    editionId,
-    fileName,
-    mimeType: parsed.mime,
-    bytesBase64: parsed.base64,
-    etag: `"${hash}"`,
-    createdAt: new Date().toISOString(),
-  };
-
-  ws.uploadedCovers![storageKey] = record;
-  return {
-    routeUrl: `/api/covers/file/${encodeURIComponent(ws.profile.id)}/${encodeURIComponent(editionId)}/${encodeURIComponent(fileName)}`,
-    record,
-  };
-}
-
-/**
- * Lê um arquivo de capa privado garantindo estritamente que o usuário autenticado é o dono.
- */
-export function readUserUploadedCover(
-  ws: UserWorkspaceData,
-  ownerId: string,
-  editionId: string,
-  fileName: string
-): UploadedCoverRecord | null {
-  if (ws.profile.id !== ownerId) {
-    return null;
-  }
-  const key = `${ownerId}/${editionId}/${fileName}`;
-  return ws.uploadedCovers?.[key] ?? null;
-}
-
-/** Remove todos os arquivos privados de capa vinculados a uma edição (ao excluir livro/capa). */
-export function deleteEditionUploadedCovers(
-  ws: UserWorkspaceData,
-  editionId: string
-): number {
-  let removed = deleteUploadedCoversForEdition(ws.profile.id, editionId);
-  if (!ws.uploadedCovers) return removed;
-  const prefix = `${ws.profile.id}/${editionId}/`;
-  for (const key of Object.keys(ws.uploadedCovers)) {
-    if (key.startsWith(prefix)) {
-      delete ws.uploadedCovers[key];
-      removed += 1;
-    }
-  }
-  return removed;
 }
 
 /**

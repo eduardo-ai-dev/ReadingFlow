@@ -67,7 +67,13 @@ export interface Work {
 }
 
 export type BookCoverSource =
-  "brasilapi" | "google" | "openlibrary" | "hardcover" | "apple" | "upload";
+  | "brasilapi"
+  | "google"
+  | "openlibrary"
+  | "hardcover"
+  | "apple"
+  | "upload"
+  | "url";
 
 export interface Edition {
   id: string;

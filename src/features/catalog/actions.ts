@@ -6,10 +6,8 @@ import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
 import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
 import { buildUndoSnapshotRecord } from "@/server/db/undo-manager";
 import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
-import {
-  deleteUploadedCoversForEdition,
-  saveUploadedCoverForUser,
-} from "@/server/store/uploaded-covers";
+import { prepareCoverFileFromDataUrl } from "@/server/catalog/cover-files";
+import type { CoverFileUpsertInput } from "@/server/db/orm-repository";
 import { createLiveCatalogPipeline } from "@/server/catalog/providers";
 import { canAutoUpdateEditionCover } from "@/features/catalog/cover-url";
 import {
@@ -238,7 +236,7 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
       return {
         ok: false,
         error:
-          "A imagem de capa enviada é inválida. Use JPEG, PNG ou WebP de até 300 KB, ou remova a capa.",
+          "A imagem de capa enviada é inválida. Use WebP, JPEG ou PNG de até 100 KB, ou remova a capa.",
       };
     }
 
@@ -328,6 +326,7 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
     let editionId: string;
     let newEdition: Edition | undefined;
     let savedEdition: Edition | undefined;
+    let upsertCoverFile: CoverFileUpsertInput | undefined;
     if (dup.kind === "exact") {
       editionId = dup.editionId;
       savedEdition = editions.find((e) => e.id === editionId);
@@ -335,19 +334,25 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
       editionId = `ed-${crypto.randomUUID()}`;
       let persistedCoverUrl = safeCoverUrl;
       if (safeCoverUrl?.startsWith("data:")) {
-        const stored = saveUploadedCoverForUser(
-          ctx.userId,
+        const prepared = await prepareCoverFileFromDataUrl({
+          userId: ctx.userId,
           editionId,
-          safeCoverUrl
-        );
-        if (stored) {
-          persistedCoverUrl = stored.routeUrl;
+          dataUrl: safeCoverUrl,
+          nowIso,
+        });
+        if (!prepared.ok) {
+          return { ok: false, error: prepared.error };
         }
+        persistedCoverUrl = prepared.routeUrl;
+        upsertCoverFile = prepared.file;
       }
       const inferredCoverSource: BookCoverSource | null = !persistedCoverUrl
         ? null
         : inferCoverSourceFromUrl(persistedCoverUrl, data.coverSource);
       const hasExplicitCover = Boolean(persistedCoverUrl);
+      const explicitlySkippedCover = Boolean(
+        data.skipAutoCover || data.coverSource === null
+      );
       newEdition = {
         id: editionId,
         workId,
@@ -374,9 +379,7 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
       };
       // Capa (se não dispensada nem escolhida pelo usuário), páginas e cores da lombada são resolvidas no cadastro.
       await enrichEditionCoverMetadata(newEdition, cleanAuthor, {
-        skipCoverLookup: Boolean(
-          hasExplicitCover || data.skipAutoCover || data.coverSource === null
-        ),
+        skipCoverLookup: Boolean(hasExplicitCover || explicitlySkippedCover),
       });
       savedEdition = newEdition;
     }
@@ -411,6 +414,7 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
       await ctx.repo.batchCreateCatalogEntry({
         newWork,
         newEdition,
+        upsertCoverFile,
         newWishlist,
         undo,
       });
@@ -501,6 +505,7 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
     await ctx.repo.batchCreateCatalogEntry({
       newWork,
       newEdition,
+      upsertCoverFile,
       newItem: {
         item: newItem,
         cover: {
@@ -600,7 +605,7 @@ export async function updateBookMetadataAction(
         return {
           ok: false,
           error:
-            "A imagem de capa é inválida. Use JPEG, PNG ou WebP de até 300 KB, ou remova a capa.",
+            "A imagem de capa é inválida. Use WebP, JPEG ou PNG de até 100 KB, ou remova a capa.",
         };
       }
       nextCoverUrl = safeCover;
@@ -661,31 +666,36 @@ export async function updateBookMetadataAction(
     contributors: nextContributors,
   };
 
+  let metadataUpsertCoverFile: CoverFileUpsertInput | undefined;
+  let metadataDeleteCoverFileEditionId: string | undefined;
+
   if (coverChanged) {
     const rawForPalette = nextCoverUrl;
     let persistedCoverUrl = nextCoverUrl;
+    const nowCoverIso = new Date().toISOString();
     if (nextCoverUrl?.startsWith("data:")) {
-      deleteUploadedCoversForEdition(ctx.userId, updatedEdition.id);
-      const stored = saveUploadedCoverForUser(
-        ctx.userId,
-        updatedEdition.id,
-        nextCoverUrl
-      );
-      if (stored) {
-        persistedCoverUrl = stored.routeUrl;
+      const prepared = await prepareCoverFileFromDataUrl({
+        userId: ctx.userId,
+        editionId: updatedEdition.id,
+        dataUrl: nextCoverUrl,
+        nowIso: nowCoverIso,
+      });
+      if (!prepared.ok) {
+        return { ok: false, error: prepared.error };
       }
-    } else if (!nextCoverUrl) {
-      deleteUploadedCoversForEdition(ctx.userId, updatedEdition.id);
+      persistedCoverUrl = prepared.routeUrl;
+      metadataUpsertCoverFile = prepared.file;
+    } else {
+      // Troca para capa externa ou remoção ("sem capa"): apaga eventual arquivo antigo em cover_files no mesmo batch
+      metadataDeleteCoverFileEditionId = updatedEdition.id;
     }
 
     updatedEdition.coverUrl = persistedCoverUrl;
     updatedEdition.coverSource = !persistedCoverUrl
       ? null
       : inferCoverSourceFromUrl(persistedCoverUrl, data.coverSource);
-    updatedEdition.coverLocked = Boolean(persistedCoverUrl);
-    updatedEdition.coverSelectedAt = persistedCoverUrl
-      ? new Date().toISOString()
-      : undefined;
+    updatedEdition.coverLocked = true;
+    updatedEdition.coverSelectedAt = nowCoverIso;
 
     if (rawForPalette) {
       const palette = await extractSpinePaletteFromCover(
@@ -776,6 +786,8 @@ export async function updateBookMetadataAction(
     work: updatedWork,
     edition: updatedEdition,
     coverChanged,
+    upsertCoverFile: metadataUpsertCoverFile,
+    deleteCoverFileEditionId: metadataDeleteCoverFileEditionId,
     item: updatedItem,
     affectedEditionItemIds,
     updatedReadings,
@@ -886,8 +898,9 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
       coverLocked: false,
       coverSelectedAt: undefined,
     };
+    const unlockDeleteCoverFileIds: string[] = [];
     if (data.coverUrl === null) {
-      deleteUploadedCoversForEdition(ctx.userId, edition.id);
+      unlockDeleteCoverFileIds.push(edition.id);
       updatedEdition.coverUrl = undefined;
       updatedEdition.coverSource = null;
     }
@@ -921,6 +934,7 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
         spineColor,
         spineAccent,
       })),
+      deleteCoverFileEditionIds: unlockDeleteCoverFileIds,
       undo,
     });
 
@@ -940,6 +954,8 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
   let validatedInput: string | undefined;
   let persistedCoverUrl: string | undefined;
   let resolvedSource: BookCoverSource | null = null;
+  let coverUpsertFile: CoverFileUpsertInput | undefined;
+  const coverDeleteEditionIds: string[] = [];
 
   if (data.coverUrl && data.coverUrl.trim().length > 0) {
     const validated = sanitizeCoverInput(data.coverUrl);
@@ -947,7 +963,7 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
       return {
         ok: false,
         error:
-          "A imagem de capa informada é inválida. Use uma edição válida ou envie JPEG, PNG ou WebP de até 300 KB.",
+          "A imagem de capa informada é inválida. Use uma edição válida ou envie WebP, JPEG ou PNG de até 100 KB.",
       };
     }
     if (!validated.startsWith("/api/covers/file/")) {
@@ -964,22 +980,27 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
     validatedInput = validated;
     persistedCoverUrl = validated;
     if (validated.startsWith("data:")) {
-      deleteUploadedCoversForEdition(ctx.userId, edition.id);
-      const stored = saveUploadedCoverForUser(
-        ctx.userId,
-        edition.id,
-        validated
-      );
-      if (stored) {
-        persistedCoverUrl = stored.routeUrl;
+      const prepared = await prepareCoverFileFromDataUrl({
+        userId: ctx.userId,
+        editionId: edition.id,
+        dataUrl: validated,
+      });
+      if (!prepared.ok) {
+        return { ok: false, error: prepared.error };
       }
+      persistedCoverUrl = prepared.routeUrl;
+      coverUpsertFile = prepared.file;
+    } else if (!validated.startsWith("/api/covers/file/")) {
+      // Troca para capa externa da busca: remove eventual arquivo antigo em cover_files no mesmo batch
+      coverDeleteEditionIds.push(edition.id);
     }
     resolvedSource = inferCoverSourceFromUrl(
       persistedCoverUrl,
       data.coverSource
     );
   } else {
-    deleteUploadedCoversForEdition(ctx.userId, edition.id);
+    // Troca explícita para "sem capa": remove eventual arquivo antigo em cover_files no mesmo batch
+    coverDeleteEditionIds.push(edition.id);
   }
 
   // Revalida trava de capa no D1 após operações assíncronas (sharp/rede) para impedir corrida entre abas
@@ -1027,9 +1048,9 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
     };
   }
 
-  const nowIso = new Date().toISOString();
-  const shouldLock =
-    data.sourceAction === "manual" && Boolean(persistedCoverUrl);
+  const nowIso = coverUpsertFile?.updatedAt ?? new Date().toISOString();
+  // Escolha manual (upload, link, capa externa ou "sem capa") sempre trava `coverLocked = true`
+  const shouldLock = data.sourceAction === "manual";
 
   if (!spineColor || !persistedCoverUrl) {
     spineColor = clampPaperHsl(coverColor(seed));
@@ -1129,6 +1150,8 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
   await ctx.repo.batchUpdateEditionCovers({
     editions: updatedEditions,
     itemCoverUpdates,
+    upsertCoverFile: coverUpsertFile,
+    deleteCoverFileEditionIds: coverDeleteEditionIds,
     undo,
   });
 

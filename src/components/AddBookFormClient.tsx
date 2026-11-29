@@ -334,7 +334,9 @@ export function AddBookFormClient({
           coverUrl: coverUrl || undefined,
           coverSource: coverUrl
             ? coverSource === "upload"
-              ? "upload"
+              ? chosenBookCoverSource === "url"
+                ? "url"
+                : "upload"
               : (chosenBookCoverSource ??
                 (coverUrl.includes("openlibrary.org")
                   ? "openlibrary"
@@ -643,10 +645,10 @@ export function AddBookFormClient({
               setUserSkippedCover(true);
               return;
             }
-            if (nextSource === "upload") {
+            if (nextSource === "upload" || nextSource === "url") {
               setUploadedCover(nextUrl);
               setCoverSource("upload");
-              setChosenBookCoverSource("upload");
+              setChosenBookCoverSource(nextSource);
               setUserSkippedCover(false);
               return;
             }

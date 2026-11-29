@@ -430,14 +430,16 @@ export function BookDetailActionsClient({
                 if (pageCount && pageCount > 0 && !pages.trim()) {
                   setPages(String(pageCount));
                 }
+                const isPrivateUploadSource =
+                  res.coverSource === "upload" || res.coverSource === "url";
                 setAutoCoverUrl(res.coverUrl ?? "");
                 setUploadedCover(
-                  res.coverSource === "upload" ? (res.coverUrl ?? "") : ""
+                  isPrivateUploadSource ? (res.coverUrl ?? "") : ""
                 );
                 setCoverSource(
                   !res.coverUrl
                     ? "none"
-                    : res.coverSource === "upload"
+                    : isPrivateUploadSource
                       ? "upload"
                       : "auto"
                 );

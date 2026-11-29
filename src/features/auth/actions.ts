@@ -19,7 +19,6 @@ import {
   hydrateUserFromD1ByEmail,
   invalidateUserWorkspaceCache,
 } from "@/server/store/memory-repository";
-import { deleteAllUploadedCoversForUser } from "@/server/store/uploaded-covers";
 import {
   getAuthenticatedRequestContext,
   requireAuthenticatedRequestContext,
@@ -776,7 +775,6 @@ export async function signUpAction(
     goals: [],
     importJobs: [],
     settings: createDefaultUserSettings(newProfile),
-    uploadedCovers: {},
   });
   store.userIdByEmail.set(emailKey, userId);
 
@@ -1816,7 +1814,6 @@ export async function deleteMyAccountAction(rawInput: {
     };
   }
 
-  deleteAllUploadedCoversForUser(ctx.userId);
   invalidateUserWorkspaceCache(ctx.userId);
 
   const store = getMemoryStore();

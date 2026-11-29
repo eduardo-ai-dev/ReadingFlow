@@ -4,6 +4,7 @@ import {
   estimateBase64DecodedBytes,
   parseCoverDataUrl,
 } from "@/features/catalog/cover-rules";
+import { inspectImageHeader } from "@/server/catalog/image-header";
 
 const ALLOWED_COVER_HOSTS = new Set([
   "covers.openlibrary.org",
@@ -73,8 +74,8 @@ export function validateExternalCoverUrl(
 
 /**
  * Valida uma capa enviada pelo usuário (data URL já reduzida no navegador): só
- * JPEG/PNG/WebP em base64 estrito, até COVER_DATA_URL_MAX_BYTES, e cujos
- * primeiros bytes confirmem o mesmo formato declarado (nunca SVG nem HTML).
+ * JPEG/PNG/WebP em base64 estrito, até COVER_DATA_URL_MAX_BYTES (100 KB), e cujos
+ * magic bytes confirmem o mesmo formato declarado (nunca SVG nem HTML).
  */
 export function validateCoverDataUrl(
   rawUrl?: string | null
@@ -90,6 +91,15 @@ export function validateCoverDataUrl(
     return undefined;
   }
   if (detectImageMimeFromBytes(bytes) !== parsed.mime) return undefined;
+  const header = inspectImageHeader(bytes);
+  if (
+    !header ||
+    header.mimeType !== parsed.mime ||
+    header.width <= 10 ||
+    header.height <= 10
+  ) {
+    return undefined;
+  }
   return rawUrl;
 }
 
@@ -98,7 +108,7 @@ export function sanitizeCoverInput(rawUrl?: string | null): string | undefined {
   if (!rawUrl) return undefined;
   const trimmed = rawUrl.trim();
   if (
-    /^\/api\/covers\/file\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(
+    /^\/api\/covers\/file\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\?v=[0-9a-f]{8,64})?$/.test(
       trimmed
     )
   ) {

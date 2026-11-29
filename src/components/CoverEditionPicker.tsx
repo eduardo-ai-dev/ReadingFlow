@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import { BookCover } from "@/components/BookCover";
 import { useIsDemoSession } from "@/components/DemoSessionContext";
-import { processCoverFile } from "@/features/catalog/cover-upload";
+import {
+  dataUrlToBlob,
+  normalizeCoverBlobForUpload,
+  processCoverFile,
+} from "@/features/catalog/cover-upload";
 import {
   isUnambiguousCoverMatch,
   recordDevCoverDiagnostic,
@@ -73,6 +77,7 @@ const SOURCE_LABELS: Record<CoverProviderSource, string> = {
   hardcover: "Hardcover",
   apple: "Apple Books",
   upload: "Upload manual",
+  url: "Link da imagem",
 };
 
 export function CoverEditionPicker({
@@ -444,9 +449,11 @@ export function CoverEditionPicker({
         | {
             ok: true;
             dataUrl: string;
-            bucketPath: string;
+            mimeType: string;
             width: number;
             height: number;
+            byteLength: number;
+            needsClientNormalization?: boolean;
           }
         | { ok: false; error?: string };
 
@@ -458,11 +465,30 @@ export function CoverEditionPicker({
         return;
       }
 
+      let finalDataUrl = payload.dataUrl;
+      if (payload.needsClientNormalization) {
+        const rawBlob = dataUrlToBlob(payload.dataUrl);
+        if (!rawBlob) {
+          setPasteUrlError(
+            "Não foi possível preparar a imagem baixada para otimização no navegador."
+          );
+          return;
+        }
+        const normalized = await normalizeCoverBlobForUpload(rawBlob, {
+          allowGifSource: true,
+        });
+        if (!normalized.ok) {
+          setPasteUrlError(normalized.error);
+          return;
+        }
+        finalDataUrl = normalized.dataUrl;
+      }
+
       setPastedImageUrl("");
       setShowPasteLink(false);
       onApply({
-        coverUrl: payload.dataUrl,
-        coverSource: "upload",
+        coverUrl: finalDataUrl,
+        coverSource: "url",
       });
     } catch {
       setPasteUrlError(

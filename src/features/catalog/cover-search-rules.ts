@@ -28,7 +28,13 @@ const EDITORIAL_SPINE_PALETTE: readonly string[] = [
  */
 
 export type CoverProviderSource =
-  "brasilapi" | "google" | "openlibrary" | "hardcover" | "apple" | "upload";
+  | "brasilapi"
+  | "google"
+  | "openlibrary"
+  | "hardcover"
+  | "apple"
+  | "upload"
+  | "url";
 
 export type CoverDiagnosticReason =
   "ok" | "no_results" | "api_error" | "quality_filter";
@@ -84,7 +90,7 @@ export interface CoverSearchDiagnostic {
 
 export interface CoverSearchCandidate {
   id: string;
-  source: Exclude<CoverProviderSource, "upload">;
+  source: Exclude<CoverProviderSource, "upload" | "url">;
   coverUrl: string;
   title: string;
   authors: string[];
@@ -1038,6 +1044,7 @@ const PROVIDER_SHORT_LABELS: Record<CoverProviderSource, string> = {
   hardcover: "hc",
   apple: "apple",
   upload: "upload",
+  url: "url",
 };
 
 /**

@@ -1,27 +1,32 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import {
   inspectImageHeader,
   type SupportedRasterMime,
 } from "@/server/catalog/image-header";
-import { COVER_DATA_URL_MAX_BYTES } from "@/features/catalog/cover-rules";
+import {
+  COVER_DATA_URL_MAX_BYTES,
+  COVER_UPLOAD_MAX_DIMENSION,
+} from "@/features/catalog/cover-rules";
+import { computeSha256Hex } from "@/server/catalog/cover-files";
 
 /**
  * Importação segura de capa por link externo ("Colar link da imagem"),
  * 100% compatível com Cloudflare Workers (`workerd`), sem `node:dns`, `node:net`,
- * `node:fs` ou binários nativos (`sharp`):
+ * `node:fs` ou binários nativos (`sharp`) e com ZERO armazenamento em RAM:
  * - Proteção estrita contra SSRF:
  *   1. Somente protocolo `https:` (sem credenciais embutidas, apenas porta padrão 443)
- *   2. Bloqueio de hostnames locais/internos e literais IPv4/IPv6 privados, loopback, link-local, CGNAT e multicast
- *   3. Allowlist estrita de hostnames confiáveis de capas de livros (sem depender de `node:dns`)
- *   4. Redirecionamentos manuais (`redirect: "manual"`, máx. 3 saltos) revalidando cada destino
+ *   2. Bloqueio de hostnames locais/internos e literais IPv4/IPv6 privados, loopback, link-local, CGNAT, octais/decimais e multicast
+ *   3. No runtime Workers (`global_fetch_strictly_public`), proteção nativa contra DNS rebinding para IPs privados + allowlist de hostnames públicos; em Node/testes, validação pós-DNS via `lookupImpl`
+ *   4. Redirecionamentos manuais (`redirect: "manual"`, máx. 3 saltos) revalidando SSRF em cada `Location`
  * - Validação de resposta:
- *   5. Timeout estrito de 5 segundos (`5000 ms`)
- *   6. `Content-Type: image/*` (exceto SVG)
- *   7. Leitura em stream limitada a `<= 5 MB` (`5 * 1024 * 1024` bytes)
+ *   5. Timeout estrito de 5 segundos (`AbortSignal.timeout(5000)`)
+ *   6. `Content-Type: image/*` (proibido `image/svg+xml`)
+ *   7. Leitura em stream abortando imediatamente ao exceder 5 MB (`5 * 1024 * 1024` bytes)
  *   8. Validação de magic bytes e dimensões reais em TypeScript puro (`inspectImageHeader`)
- *   9. Salvamento isolado no bucket do usuário (`covers/{userId}/{key}.{ext}`)
+ *   9. Se <= 100 KB e <= 600 px (WebP/JPEG/PNG): pronto para gravação direta no D1 (`needsClientNormalization: false`);
+ *      se > 100 KB (até 5 MB) ou > 600 px: devolve bytes validados ao navegador autenticado para normalizar via Canvas
+ *      para WebP (<= 600 px, <= 100 KB) antes da gravação no D1.
  */
 
 export const COVER_URL_IMPORT_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -48,30 +53,19 @@ export type CoverUrlImportResult =
   | {
       ok: true;
       dataUrl: string;
-      bucketPath: string;
+      mimeType: SupportedRasterMime;
       width: number;
       height: number;
       byteLength: number;
+      sha256: string;
+      /** True quando a imagem excede 100 KB, excede 600 px ou é GIF e precisa de normalização Canvas no navegador antes do D1. */
+      needsClientNormalization: boolean;
     }
   | {
       ok: false;
       code: CoverUrlImportErrorCode;
       error: string;
     };
-
-/* ============================================================================
-   BUCKET VIRTUAL DO USUÁRIO (`covers/{userId}/{filename}.webp`)
-   ============================================================================ */
-
-interface UserCoverBucketObject {
-  userId: string;
-  bucketPath: string;
-  mimeType: SupportedRasterMime;
-  bytes: Uint8Array;
-  width: number;
-  height: number;
-  createdAt: string;
-}
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
   const CHUNK_SIZE = 0x8000;
@@ -98,65 +92,6 @@ function concatUint8Arrays(
     offset += chunk.byteLength;
   }
   return merged;
-}
-
-declare global {
-  var __readingFlowUserCoverBucket:
-    Map<string, UserCoverBucketObject> | undefined;
-}
-
-function getUserCoverBucketStore(): Map<string, UserCoverBucketObject> {
-  if (!globalThis.__readingFlowUserCoverBucket) {
-    globalThis.__readingFlowUserCoverBucket = new Map<
-      string,
-      UserCoverBucketObject
-    >();
-  }
-  return globalThis.__readingFlowUserCoverBucket;
-}
-
-export function saveToUserCoverBucket(params: {
-  userId: string;
-  editionId?: string | null;
-  webpBuffer: Uint8Array;
-  mimeType?: SupportedRasterMime;
-  extension?: "webp" | "png" | "jpg" | "gif";
-  width: number;
-  height: number;
-}): { bucketPath: string; dataUrl: string } {
-  const safeUserId = params.userId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const digest = createHash("sha256")
-    .update(params.webpBuffer)
-    .digest("hex")
-    .slice(0, 16);
-  const safeEditionPart = params.editionId
-    ? params.editionId.replace(/[^a-zA-Z0-9_-]/g, "_")
-    : "cover";
-  const mimeType: SupportedRasterMime = params.mimeType ?? "image/webp";
-  const extension = params.extension ?? "webp";
-  const bucketPath = `covers/${safeUserId}/${safeEditionPart}-${digest}.${extension}`;
-  const dataUrl = `data:${mimeType};base64,${uint8ArrayToBase64(params.webpBuffer)}`;
-
-  getUserCoverBucketStore().set(bucketPath, {
-    userId: params.userId,
-    bucketPath,
-    mimeType,
-    bytes: params.webpBuffer,
-    width: params.width,
-    height: params.height,
-    createdAt: new Date().toISOString(),
-  });
-
-  return { bucketPath, dataUrl };
-}
-
-export function getFromUserCoverBucket(
-  userId: string,
-  bucketPath: string
-): UserCoverBucketObject | null {
-  const obj = getUserCoverBucketStore().get(bucketPath);
-  if (!obj || obj.userId !== userId) return null;
-  return obj;
 }
 
 /* ============================================================================
@@ -651,8 +586,11 @@ async function readResponseStreamWithLimit(
 }
 
 /**
- * Baixa a imagem de um link HTTPS externo com proteção SSRF (allowlist estrita + bloqueio de IPs privados,
- * 100% compatível com Cloudflare Workers) e salva no bucket do usuário.
+ * Baixa e valida a imagem de um link HTTPS externo com proteção SSRF em profundidade
+ * (100% compatível com Cloudflare Workers, sem estado em RAM e sem libs pesadas).
+ * - Se já for WebP/JPEG/PNG <= 100 KB e lado maior <= 600 px, retorna `needsClientNormalization: false`.
+ * - Se for > 100 KB (até 5 MB), > 600 px ou GIF, retorna `needsClientNormalization: true` para o
+ *   navegador autenticado normalizar via Canvas para WebP <= 600 px e <= 100 KB antes de gravar no D1.
  */
 export async function importCoverFromExternalUrl(params: {
   url: string;
@@ -665,204 +603,198 @@ export async function importCoverFromExternalUrl(params: {
   const fetchImpl = params.fetchImpl ?? fetch;
   const lookupImpl = params.lookupImpl;
   const timeoutMs = params.timeoutMs ?? COVER_URL_IMPORT_TIMEOUT_MS;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const signal = controller.signal;
+  const signal = AbortSignal.timeout(timeoutMs);
 
-  try {
-    let currentUrlStr = params.url.trim();
-    let finalResponse: Response | null = null;
+  let currentUrlStr = params.url.trim();
+  let finalResponse: Response | null = null;
 
-    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
-      const validated = await validateAndResolveSsrfSafeUrl(
-        currentUrlStr,
-        lookupImpl
-      );
-      if (!validated.ok) {
-        return validated;
-      }
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+    const validated = await validateAndResolveSsrfSafeUrl(
+      currentUrlStr,
+      lookupImpl
+    );
+    if (!validated.ok) {
+      return validated;
+    }
 
-      let res: Response;
-      try {
-        res = await fetchImpl(validated.url.toString(), {
-          method: "GET",
-          signal,
-          redirect: "manual",
-          headers: {
-            Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8",
-            "User-Agent": "ReadingFlow-CoverImporter/1.0",
-          },
-        });
-      } catch (err) {
-        const isAbort =
-          err instanceof Error &&
-          (err.name === "TimeoutError" ||
-            err.name === "AbortError" ||
-            signal.aborted);
-        console.error("[covers/search]", {
-          stage: "import_url_fetch",
-          host: validated.url.hostname,
-          isAbort,
-          message: err instanceof Error ? err.message : String(err),
-        });
+    let res: Response;
+    try {
+      res = await fetchImpl(validated.url.toString(), {
+        method: "GET",
+        signal,
+        redirect: "manual",
+        headers: {
+          Accept: "image/webp,image/png,image/jpeg,image/*;q=0.8",
+          "User-Agent": "ReadingFlow-CoverImporter/1.0",
+        },
+      });
+    } catch (err) {
+      const isAbort =
+        (err instanceof Error &&
+          (err.name === "TimeoutError" || err.name === "AbortError")) ||
+        signal.aborted;
+      console.error("[covers/search]", {
+        stage: "import_url_fetch",
+        host: validated.url.hostname,
+        isAbort,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return {
+        ok: false,
+        code: isAbort ? "timeout" : "http_error",
+        error: isAbort
+          ? "O download da imagem excedeu o tempo limite de 5 segundos."
+          : "Não foi possível baixar a imagem deste link.",
+      };
+    }
+
+    // Trata redirecionamentos 301/302/303/307/308 revalidando TODO o destino contra SSRF
+    if (
+      res.status === 301 ||
+      res.status === 302 ||
+      res.status === 303 ||
+      res.status === 307 ||
+      res.status === 308
+    ) {
+      const location = res.headers.get("location")?.trim();
+      if (!location) {
         return {
           ok: false,
-          code: isAbort ? "timeout" : "http_error",
-          error: isAbort
-            ? "O download da imagem excedeu o tempo limite de 5 segundos."
-            : "Não foi possível baixar a imagem deste link.",
+          code: "http_error",
+          error: "O link retornou um redirecionamento inválido.",
         };
       }
-
-      // Trata redirecionamentos 301/302/303/307/308 revalidando o destino contra SSRF
-      if (
-        res.status === 301 ||
-        res.status === 302 ||
-        res.status === 303 ||
-        res.status === 307 ||
-        res.status === 308
-      ) {
-        const location = res.headers.get("location")?.trim();
-        if (!location) {
-          return {
-            ok: false,
-            code: "http_error",
-            error: "O link retornou um redirecionamento inválido.",
-          };
-        }
-        if (hop === MAX_REDIRECT_HOPS) {
-          return {
-            ok: false,
-            code: "http_error",
-            error: "O link excedeu o número máximo de redirecionamentos.",
-          };
-        }
-        try {
-          currentUrlStr = new URL(location, validated.url).toString();
-        } catch {
-          return {
-            ok: false,
-            code: "invalid_url",
-            error: "Endereço de redirecionamento inválido.",
-          };
-        }
-        continue;
+      if (hop === MAX_REDIRECT_HOPS) {
+        return {
+          ok: false,
+          code: "http_error",
+          error: "O link excedeu o número máximo de redirecionamentos.",
+        };
       }
-
-      finalResponse = res;
-      break;
+      try {
+        currentUrlStr = new URL(location, validated.url).toString();
+      } catch {
+        return {
+          ok: false,
+          code: "invalid_url",
+          error: "Endereço de redirecionamento inválido.",
+        };
+      }
+      continue;
     }
 
-    if (!finalResponse) {
-      return {
-        ok: false,
-        code: "http_error",
-        error: "Não foi possível obter resposta do servidor de imagem.",
-      };
-    }
-
-    if (!finalResponse.ok) {
-      return {
-        ok: false,
-        code: "http_error",
-        error: `O servidor da imagem respondeu com erro HTTP ${finalResponse.status}.`,
-      };
-    }
-
-    const contentType = (finalResponse.headers.get("content-type") ?? "")
-      .toLowerCase()
-      .split(";")[0]!
-      .trim();
-
-    if (!contentType.startsWith("image/") || contentType === "image/svg+xml") {
-      return {
-        ok: false,
-        code: "invalid_content_type",
-        error:
-          "O link informado não aponta para uma imagem válida (content-type deve ser image/*).",
-      };
-    }
-
-    let streamResult:
-      | { ok: true; buffer: Uint8Array }
-      | { ok: false; code: "too_large" | "invalid_image"; error: string };
-    try {
-      streamResult = await readResponseStreamWithLimit(
-        finalResponse,
-        COVER_URL_IMPORT_MAX_BYTES
-      );
-    } catch (err) {
-      console.error("[covers/search]", {
-        stage: "import_url_stream",
-        message: err instanceof Error ? err.message : String(err),
-      });
-      return {
-        ok: false,
-        code: "http_error",
-        error: "Não foi possível ler o corpo da imagem deste link.",
-      };
-    }
-    if (!streamResult.ok) {
-      return streamResult;
-    }
-
-    // Valida magic bytes e dimensões reais em TypeScript puro (sem binário nativo)
-    let header: ReturnType<typeof inspectImageHeader> = null;
-    try {
-      header = inspectImageHeader(streamResult.buffer);
-    } catch (err) {
-      console.error("[covers/search]", {
-        stage: "import_url_header",
-        message: err instanceof Error ? err.message : String(err),
-      });
-      header = null;
-    }
-    if (!header || header.width <= 10 || header.height <= 10) {
-      return {
-        ok: false,
-        code: "invalid_image",
-        error:
-          "A imagem baixada tem formato não suportado, dimensões inválidas ou é um placeholder 1×1.",
-      };
-    }
-
-    if (header.width * header.height > MAX_INPUT_PIXELS) {
-      return {
-        ok: false,
-        code: "too_large",
-        error:
-          "A imagem excede a resolução máxima permitida (4096×4096). Escolha outra imagem.",
-      };
-    }
-
-    if (streamResult.buffer.byteLength > COVER_DATA_URL_MAX_BYTES) {
-      return {
-        ok: false,
-        code: "too_large",
-        error:
-          "A imagem excede o tamanho máximo suportado. Envie pelo seletor de arquivo para otimizar no navegador.",
-      };
-    }
-
-    const saved = saveToUserCoverBucket({
-      userId: params.userId,
-      editionId: params.editionId,
-      webpBuffer: streamResult.buffer,
-      mimeType: header.mimeType,
-      extension: header.extension,
-      width: header.width,
-      height: header.height,
-    });
-
-    return {
-      ok: true,
-      dataUrl: saved.dataUrl,
-      bucketPath: saved.bucketPath,
-      width: header.width,
-      height: header.height,
-      byteLength: streamResult.buffer.byteLength,
-    };
-  } finally {
-    clearTimeout(timer);
+    finalResponse = res;
+    break;
   }
+
+  if (!finalResponse) {
+    return {
+      ok: false,
+      code: "http_error",
+      error: "Não foi possível obter resposta do servidor de imagem.",
+    };
+  }
+
+  if (!finalResponse.ok) {
+    return {
+      ok: false,
+      code: "http_error",
+      error: `O servidor da imagem respondeu com erro HTTP ${finalResponse.status}.`,
+    };
+  }
+
+  const contentType = (finalResponse.headers.get("content-type") ?? "")
+    .toLowerCase()
+    .split(";")[0]!
+    .trim();
+
+  if (!contentType.startsWith("image/") || contentType === "image/svg+xml") {
+    return {
+      ok: false,
+      code: "invalid_content_type",
+      error:
+        "O link informado não aponta para uma imagem válida (SVG não é permitido; use WebP, JPEG ou PNG).",
+    };
+  }
+
+  let streamResult:
+    | { ok: true; buffer: Uint8Array }
+    | { ok: false; code: "too_large" | "invalid_image"; error: string };
+  try {
+    streamResult = await readResponseStreamWithLimit(
+      finalResponse,
+      COVER_URL_IMPORT_MAX_BYTES
+    );
+  } catch (err) {
+    const isAbort =
+      (err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError")) ||
+      signal.aborted;
+    console.error("[covers/search]", {
+      stage: "import_url_stream",
+      isAbort,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return {
+      ok: false,
+      code: isAbort ? "timeout" : "http_error",
+      error: isAbort
+        ? "O download da imagem excedeu o tempo limite de 5 segundos."
+        : "Não foi possível ler o corpo da imagem deste link.",
+    };
+  }
+  if (!streamResult.ok) {
+    return streamResult;
+  }
+
+  // Valida magic bytes e dimensões reais em TypeScript puro (sem binário nativo)
+  let header: ReturnType<typeof inspectImageHeader> = null;
+  try {
+    header = inspectImageHeader(streamResult.buffer);
+  } catch (err) {
+    console.error("[covers/search]", {
+      stage: "import_url_header",
+      message: err instanceof Error ? err.message : String(err),
+    });
+    header = null;
+  }
+  if (!header || header.width <= 10 || header.height <= 10) {
+    return {
+      ok: false,
+      code: "invalid_image",
+      error:
+        "A imagem baixada tem formato não suportado, magic bytes inválidos ou é um placeholder 1×1.",
+    };
+  }
+
+  if (header.width * header.height > MAX_INPUT_PIXELS) {
+    return {
+      ok: false,
+      code: "too_large",
+      error:
+        "A imagem excede a resolução máxima permitida (4096×4096). Escolha outra imagem.",
+    };
+  }
+
+  const sha256 = await computeSha256Hex(streamResult.buffer);
+  const dataUrl = `data:${header.mimeType};base64,${uint8ArrayToBase64(streamResult.buffer)}`;
+  const isD1SupportedMime =
+    header.mimeType === "image/webp" ||
+    header.mimeType === "image/jpeg" ||
+    header.mimeType === "image/png";
+  const fitsD1Directly =
+    isD1SupportedMime &&
+    streamResult.buffer.byteLength <= COVER_DATA_URL_MAX_BYTES &&
+    Math.max(header.width, header.height) <= COVER_UPLOAD_MAX_DIMENSION;
+
+  return {
+    ok: true,
+    dataUrl,
+    mimeType: header.mimeType,
+    width: header.width,
+    height: header.height,
+    byteLength: streamResult.buffer.byteLength,
+    sha256,
+    needsClientNormalization: !fitsD1Directly,
+  };
 }

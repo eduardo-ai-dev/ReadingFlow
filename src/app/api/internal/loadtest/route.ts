@@ -277,7 +277,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           );
         }
 
-        ws.uploadedCovers = ws.uploadedCovers ?? {};
         store.usersById.set(ws.profile.id, ws);
         store.userIdByEmail.set(email, ws.profile.id);
         invalidateUserWorkspaceCache(ws.profile.id);

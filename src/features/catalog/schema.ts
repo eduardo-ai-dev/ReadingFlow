@@ -30,6 +30,7 @@ export const coverSourceEnum = z.enum([
   "hardcover",
   "apple",
   "upload",
+  "url",
 ]);
 
 export const isbnLookupSchema = z.object({

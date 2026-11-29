@@ -13,13 +13,14 @@ export type CoverMimeType = (typeof COVER_UPLOAD_ACCEPTED_TYPES)[number];
 
 /** Tamanho máximo do arquivo escolhido pelo usuário (antes de redimensionar). */
 export const COVER_UPLOAD_MAX_SOURCE_BYTES = 8 * 1024 * 1024;
-/** A capa é reduzida no navegador (WebP) antes de ser enviada (D-03: 256/512 px). */
-export const COVER_UPLOAD_MAX_WIDTH = 512;
-export const COVER_UPLOAD_MAX_HEIGHT = 768;
-/** Limite de bytes da imagem já decodificada aceita pelo servidor. */
-export const COVER_DATA_URL_MAX_BYTES = 300 * 1024;
-/** Limite de caracteres do campo `coverUrl` (data URL base64 ≈ 4/3 dos bytes + cabeçalho). */
-export const COVER_INPUT_MAX_LENGTH = 420_000;
+/** Lado maior máximo da capa após redimensionamento no navegador (<= 600 px). */
+export const COVER_UPLOAD_MAX_DIMENSION = 600;
+export const COVER_UPLOAD_MAX_WIDTH = COVER_UPLOAD_MAX_DIMENSION;
+export const COVER_UPLOAD_MAX_HEIGHT = COVER_UPLOAD_MAX_DIMENSION;
+/** Limite rígido de bytes da imagem já decodificada aceita pelo servidor e gravada no D1 (100 KB). */
+export const COVER_DATA_URL_MAX_BYTES = 100 * 1024;
+/** Limite de caracteres do campo `coverUrl` (data URL base64 ≈ 4/3 de 100 KB + cabeçalho). */
+export const COVER_INPUT_MAX_LENGTH = 150_000;
 
 const GOOGLE_COVER_HOSTS = new Set([
   "books.google.com",

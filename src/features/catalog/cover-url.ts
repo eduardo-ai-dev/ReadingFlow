@@ -12,7 +12,7 @@ export function isCoverDebugEnabled(): boolean {
 }
 
 const PRIVATE_COVER_ROUTE_PATTERN =
-  /^\/api\/covers\/file\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+  /^\/api\/covers\/file\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\?v=[0-9a-f]{8,64})?$/;
 
 /**
  * Indica se a URL aponta para a rota privada autenticada de entrega de capas

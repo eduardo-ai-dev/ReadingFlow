@@ -107,28 +107,12 @@ describe("Regressão de Desempenho #1 — Consultas O(N), Cache Fingerprint O(1)
     expect(afterInvalidate.call).toBe(2);
   });
 
-  it("cria 10 snapshots de undo em rajada com 2.000 livros e capas enviadas sem clonar blobs pesados de uploadedCovers", () => {
+  it("cria 10 snapshots de undo em rajada com 2.000 livros sem armazenar blobs de capa em RAM", () => {
     const { workspace } = generateDeterministicUserWorkspace({
       userIndex: 103,
       bookCount: 2000,
       seed: 20261121,
     });
-
-    // Simula 20 capas base64 grandes em uploadedCovers
-    const fakeBlob = "A".repeat(250_000);
-    workspace.uploadedCovers = {};
-    for (let i = 0; i < 20; i++) {
-      const edId = `ed-lt-103-${i + 1}`;
-      workspace.uploadedCovers[edId] = {
-        ownerId: workspace.profile.id,
-        editionId: edId,
-        fileName: `cover-${i}.webp`,
-        mimeType: "image/webp",
-        bytesBase64: fakeBlob,
-        etag: `"etag-${i}"`,
-        createdAt: new Date().toISOString(),
-      };
-    }
 
     const t0 = performance.now();
     for (let i = 0; i < 10; i++) {

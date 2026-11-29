@@ -5,7 +5,6 @@ import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
 import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
 import { buildUndoSnapshotRecord } from "@/server/db/undo-manager";
 import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
-import { deleteUploadedCoversForEdition } from "@/server/store/uploaded-covers";
 import {
   removeLibraryItemSchema,
   reorderShelfBooksSchema,
@@ -84,12 +83,6 @@ export async function removeLibraryItemAction(
     affectedReadingIds,
   });
 
-  await ctx.repo.batchRemoveLibraryItem({
-    itemId: item.id,
-    affectedReadingIds,
-    undo,
-  });
-
   const stillReferenced =
     itemsResult.items.some(
       (it) => it.id !== item.id && it.editionId === item.editionId
@@ -97,9 +90,13 @@ export async function removeLibraryItemAction(
     wishlist.some(
       (w) => w.editionId === item.editionId && w.status === "wanted"
     );
-  if (!stillReferenced) {
-    deleteUploadedCoversForEdition(ctx.userId, item.editionId);
-  }
+
+  await ctx.repo.batchRemoveLibraryItem({
+    itemId: item.id,
+    affectedReadingIds,
+    deleteCoverFileEditionId: !stillReferenced ? item.editionId : undefined,
+    undo,
+  });
 
   evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
