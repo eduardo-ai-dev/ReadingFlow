@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isLocalAuthEnabled } from "@/lib/auth-mode";
 import { discoverLandingLayouts } from "@/server/landing/discover-layouts";
 import { HeroRotator } from "@/components/HeroRotator";
 import { LandingProductPreview } from "@/components/LandingProductPreview";
@@ -18,6 +19,7 @@ export const dynamic = "force-static";
 
 export default async function LandingPage() {
   const heroLayouts = await discoverLandingLayouts();
+  const localAuthEnabled = isLocalAuthEnabled();
 
   const privacyCommitments = [
     {
@@ -64,7 +66,7 @@ export default async function LandingPage() {
   return (
     <div className="relative w-full overflow-x-hidden bg-[var(--rf-surface-canvas)] text-[var(--rf-text-primary)]">
       {/* 1. HERO 2D COM SELEÇÃO ALEATÓRIA DE LAYOUT A CADA RECARREGAMENTO (public/landing-layouts/) */}
-      <HeroRotator layouts={heroLayouts} />
+      <HeroRotator layouts={heroLayouts} localAuthEnabled={localAuthEnabled} />
 
       {/* 2. SOBRE O READINGFLOW */}
       <section
@@ -342,11 +344,13 @@ export default async function LandingPage() {
           </p>
           <div className="flex flex-col items-center gap-3">
             <Link
-              href="/criar-conta"
-              aria-label="Criar minha estante"
+              href={localAuthEnabled ? "/criar-conta" : "/painel"}
+              aria-label={
+                localAuthEnabled ? "Criar minha estante" : "Abrir minha estante"
+              }
               className="inline-flex min-h-[52px] items-center justify-center rounded-[var(--rf-radius-full)] bg-[var(--rf-accent-primary)] px-10 font-sans text-base font-semibold text-[var(--rf-accent-on-primary)] shadow-[var(--rf-shadow-lg)] transition-all hover:-translate-y-0.5 hover:bg-[var(--rf-accent-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)] focus-visible:ring-offset-2 active:scale-95 sm:text-lg"
             >
-              Criar minha estante
+              {localAuthEnabled ? "Criar minha estante" : "Abrir minha estante"}
             </Link>
             <p className="font-sans text-sm font-medium text-[var(--rf-text-secondary)]">
               Grátis · sem anúncios · seus dados pertencem a você

@@ -14,8 +14,9 @@ export const DEMO_READONLY_ERROR =
   "Demonstração somente leitura. Crie sua conta para salvar.";
 
 export function isDemoEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.DEMO_ENABLED === "false") return false;
-  if (env.DEMO_ENABLED === "true") return true;
+  const raw = env.DEMO_ENABLED?.trim().toLowerCase();
+  if (raw === "false" || raw === "0") return false;
+  if (raw === "true" || raw === "1") return true;
   return env.NODE_ENV !== "production";
 }
 

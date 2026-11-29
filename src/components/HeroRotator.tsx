@@ -13,6 +13,7 @@ import styles from "./HeroRotator.module.css";
 interface HeroRotatorProps {
   layouts: readonly LandingHeroLayout[];
   isAuthenticated?: boolean;
+  localAuthEnabled?: boolean;
 }
 
 function resolveLayoutSrc(
@@ -40,6 +41,7 @@ const FALLBACK_HERO_SRC = "/hero-library-4k.webp";
 export function HeroRotator({
   layouts,
   isAuthenticated = false,
+  localAuthEnabled = false,
 }: HeroRotatorProps) {
   const count = layouts.length;
   const [openHotspotId, setOpenHotspotId] = useState<string | null>(null);
@@ -273,7 +275,7 @@ export function HeroRotator({
           <div className="mt-6 flex flex-wrap items-center justify-center">
             <Link
               href={
-                isAuthenticated
+                isAuthenticated || !localAuthEnabled
                   ? "/estantes"
                   : buildAuthHrefWithNext("/entrar", "/estantes")
               }

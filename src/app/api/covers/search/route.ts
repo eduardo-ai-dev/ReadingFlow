@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { DEMO_READONLY_CODE, DEMO_READONLY_ERROR } from "@/lib/auth-demo";
+import {
+  DEMO_READONLY_CODE,
+  DEMO_READONLY_ERROR,
+  isDemoEnabled,
+} from "@/lib/auth-demo";
 import { getAuthenticatedRequestContext } from "@/server/db/request-context";
 import { getServerEnv } from "@/lib/env";
 import {
@@ -68,6 +72,12 @@ export async function GET(request: NextRequest) {
       );
     }
     const isDemo = ctx.isDemo;
+    if (isDemo && !isDemoEnabled()) {
+      return NextResponse.json(
+        { error: "Modo demonstração desativado." },
+        { status: 403, headers: PRIVATE_NO_STORE }
+      );
+    }
 
     const rawParams = {
       title: request.nextUrl.searchParams.get("title") ?? undefined,

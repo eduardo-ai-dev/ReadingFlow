@@ -24,6 +24,7 @@ import { ptBR } from "@/lib/i18n/pt-BR";
 
 interface InteractiveLibraryHeroProps {
   isAuthenticated?: boolean;
+  localAuthEnabled?: boolean;
 }
 
 const TOP_LEFT_BOOKS = ROOM_BOOKS.filter((b) => b.shelf === "top-left");
@@ -32,6 +33,7 @@ const BOTTOM_LEFT_BOOKS = ROOM_BOOKS.filter((b) => b.shelf === "bottom-left");
 
 export function InteractiveLibraryHero({
   isAuthenticated = false,
+  localAuthEnabled = false,
 }: InteractiveLibraryHeroProps) {
   const prefersReducedMotion = useReducedMotion();
   const { isLightOn } = useRoomState();
@@ -337,10 +339,12 @@ export function InteractiveLibraryHero({
 
           <div className="mt-2.5 sm:mt-4 lg:mt-6 flex flex-wrap items-center justify-center gap-2.5 lg:justify-end">
             <Link
-              href={isAuthenticated ? "/painel" : "/entrar"}
+              href={
+                isAuthenticated || !localAuthEnabled ? "/painel" : "/entrar"
+              }
               className="inline-flex min-h-[38px] sm:min-h-[44px] items-center justify-center rounded-full bg-[#C4A77D] px-5 sm:px-6 text-xs sm:text-sm font-bold text-[#12100E] shadow-[0_6px_20px_rgba(0,0,0,0.45)] hover:bg-[#D5B98E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4EFE6]"
             >
-              {isAuthenticated
+              {isAuthenticated || !localAuthEnabled
                 ? ptBR.landingRoom.authenticatedCta
                 : ptBR.landingRoom.primaryCta}
             </Link>

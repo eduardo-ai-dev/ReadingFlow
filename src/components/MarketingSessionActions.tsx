@@ -6,11 +6,13 @@ import Link from "next/link";
 export interface MarketingSessionState {
   authenticated: boolean;
   displayName: string | null;
+  localAuthEnabled?: boolean;
 }
 
 const VISITOR_STATE: MarketingSessionState = {
   authenticated: false,
   displayName: null,
+  localAuthEnabled: false,
 };
 
 let cachedSessionPromise: Promise<MarketingSessionState> | null = null;
@@ -31,6 +33,7 @@ function fetchMarketingSession(): Promise<MarketingSessionState> {
             typeof data.displayName === "string" && data.displayName.trim()
               ? data.displayName.trim()
               : null,
+          localAuthEnabled: Boolean(data.localAuthEnabled),
         };
       })
       .catch(() => VISITOR_STATE);
@@ -49,7 +52,7 @@ export function useMarketingSession(): MarketingSessionState {
   useEffect(() => {
     let active = true;
     void fetchMarketingSession().then((resolved) => {
-      if (active && resolved.authenticated) {
+      if (active) {
         setSession(resolved);
       }
     });
@@ -104,7 +107,7 @@ export function MarketingSessionActions({
             {initials}
           </Link>
         </>
-      ) : (
+      ) : session.localAuthEnabled ? (
         <>
           <Link
             href="/entrar"
@@ -121,6 +124,14 @@ export function MarketingSessionActions({
             Criar minha estante
           </Link>
         </>
+      ) : (
+        <Link
+          href="/painel"
+          aria-label="Abrir Minha Estante"
+          className="inline-flex min-h-[44px] lg:min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--rf-radius-full)] border border-[var(--rf-accent-primary)] bg-[var(--rf-accent-primary)] px-3 sm:px-4 font-sans text-xs sm:text-sm font-semibold tracking-[0.01em] text-[var(--rf-accent-on-primary)] shadow-[var(--rf-nav-cta-shadow)] transition-colors hover:border-[var(--rf-accent-primary-hover)] hover:bg-[var(--rf-accent-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
+        >
+          Abrir Minha Estante
+        </Link>
       )}
     </nav>
   );
@@ -161,6 +172,21 @@ export function MarketingMobileSessionActions({
           <span className="truncate">
             {session.displayName ?? "Minha conta"}
           </span>
+        </Link>
+      </div>
+    );
+  }
+
+  if (!session.localAuthEnabled) {
+    return (
+      <div className="space-y-1.5 pb-1">
+        <Link
+          href="/painel"
+          role="menuitem"
+          onClick={onNavigate}
+          className="flex min-h-[44px] w-full items-center justify-center rounded-[var(--rf-radius-full)] bg-[var(--rf-accent-primary)] px-3 font-sans text-xs font-semibold text-[var(--rf-accent-on-primary)] transition-colors hover:bg-[var(--rf-accent-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rf-focus-ring-color)]"
+        >
+          Abrir Minha Estante
         </Link>
       </div>
     );

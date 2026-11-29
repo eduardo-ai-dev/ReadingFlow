@@ -8,6 +8,7 @@ import { buildAuthHrefWithNext } from "@/features/auth/rules";
 
 interface LandingHeroClientProps {
   isAuthenticated?: boolean;
+  localAuthEnabled?: boolean;
 }
 
 /**
@@ -19,6 +20,7 @@ interface LandingHeroClientProps {
  */
 export function LandingHeroClient({
   isAuthenticated = false,
+  localAuthEnabled = false,
 }: LandingHeroClientProps) {
   return (
     <section
@@ -83,7 +85,7 @@ export function LandingHeroClient({
           <div className="rf-stagger-4 mt-6 flex flex-wrap items-center justify-center">
             <Link
               href={
-                isAuthenticated
+                isAuthenticated || !localAuthEnabled
                   ? "/estantes"
                   : buildAuthHrefWithNext("/entrar", "/estantes")
               }

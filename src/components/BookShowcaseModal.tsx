@@ -17,12 +17,14 @@ import { buildAuthHrefWithNext } from "@/features/auth/rules";
 interface BookShowcaseModalProps {
   book: RoomBook | null;
   isAuthenticated: boolean;
+  localAuthEnabled?: boolean;
   onClose: () => void;
 }
 
 export function BookShowcaseModal({
   book,
   isAuthenticated,
+  localAuthEnabled = false,
   onClose,
 }: BookShowcaseModalProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -304,13 +306,17 @@ export function BookShowcaseModal({
               {/* Ações Principais */}
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
-                  href={isAuthenticated ? "/adicionar" : "/criar-conta"}
+                  href={
+                    isAuthenticated || !localAuthEnabled
+                      ? "/adicionar"
+                      : "/criar-conta"
+                  }
                   className="inline-flex min-h-[42px] items-center justify-center rounded-full bg-[#C4A77D] px-5 text-xs sm:text-sm font-bold text-[#12100E] shadow-[0_4px_14px_rgba(196,167,125,0.25)] hover:bg-[#D5B98E] focus-visible:outline-2 focus-visible:outline-[#F4EFE6]"
                 >
                   {ptBR.landingRoom.modalAddCta}
                 </Link>
 
-                {!isAuthenticated ? (
+                {!isAuthenticated && localAuthEnabled ? (
                   <Link
                     href={buildAuthHrefWithNext("/entrar", "/estantes")}
                     className="inline-flex min-h-[42px] items-center justify-center rounded-full border border-[rgba(196,167,125,0.4)] bg-transparent px-4 text-xs sm:text-sm font-semibold text-[#F4EFE6] hover:bg-[rgba(196,167,125,0.12)]"

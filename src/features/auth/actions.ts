@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { DEMO_READONLY_ERROR, isDemoEnabled } from "@/lib/auth-demo";
+import { isLocalAuthEnabled, LOCAL_AUTH_DISABLED_ERROR } from "@/lib/auth-mode";
 import {
   checkDemoCreationRateLimit,
   signDemoSessionToken,
@@ -354,6 +355,13 @@ export async function signInWithEmailAction(
     skipCookieWrite?: boolean;
   }
 ): Promise<SignInActionResult> {
+  if (!isLocalAuthEnabled()) {
+    return {
+      ok: false,
+      error: LOCAL_AUTH_DISABLED_ERROR,
+      statusCode: 404,
+    };
+  }
   const startedAtMs = performance.now();
   const ctx = await readSafeRequestContext(internalContext);
 
@@ -620,6 +628,13 @@ export async function signUpAction(
       retryAfterSeconds?: number;
     }
 > {
+  if (!isLocalAuthEnabled()) {
+    return {
+      ok: false,
+      error: LOCAL_AUTH_DISABLED_ERROR,
+      statusCode: 404,
+    };
+  }
   const startedAtMs = performance.now();
   const cfg = getAuthSecurityConfig();
   const ctx = await readSafeRequestContext(internalContext);
@@ -855,6 +870,13 @@ export async function requestPasswordResetAction(
       retryAfterSeconds?: number;
     }
 > {
+  if (!isLocalAuthEnabled()) {
+    return {
+      ok: false,
+      error: LOCAL_AUTH_DISABLED_ERROR,
+      statusCode: 404,
+    };
+  }
   const startedAtMs = performance.now();
   const ctx = await readSafeRequestContext(internalContext);
 
@@ -961,6 +983,13 @@ export async function resetPasswordAction(
       retryAfterSeconds?: number;
     }
 > {
+  if (!isLocalAuthEnabled()) {
+    return {
+      ok: false,
+      error: LOCAL_AUTH_DISABLED_ERROR,
+      statusCode: 404,
+    };
+  }
   const startedAtMs = performance.now();
   const ctx = await readSafeRequestContext(internalContext);
 
@@ -1125,6 +1154,13 @@ export async function changePasswordAction(
   | { ok: true; revokedOtherSessions: number }
   | { ok: false; error: string; statusCode?: number }
 > {
+  if (!isLocalAuthEnabled()) {
+    return {
+      ok: false,
+      error: LOCAL_AUTH_DISABLED_ERROR,
+      statusCode: 404,
+    };
+  }
   const startedAtMs = performance.now();
   const ctx = await readSafeRequestContext(internalContext);
   const authCtx = await requireAuthenticatedRequestContext();
@@ -1268,6 +1304,13 @@ export async function requestMagicLinkAction(
       retryAfterSeconds?: number;
     }
 > {
+  if (!isLocalAuthEnabled()) {
+    return {
+      ok: false,
+      error: LOCAL_AUTH_DISABLED_ERROR,
+      statusCode: 404,
+    };
+  }
   const startedAtMs = performance.now();
   const ctx = await readSafeRequestContext(internalContext);
 
@@ -1363,6 +1406,13 @@ export async function verifyMagicLinkAction(
     requestId?: string;
   }
 ): Promise<SignInActionResult> {
+  if (!isLocalAuthEnabled()) {
+    return {
+      ok: false,
+      error: LOCAL_AUTH_DISABLED_ERROR,
+      statusCode: 404,
+    };
+  }
   const startedAtMs = performance.now();
   const ctx = await readSafeRequestContext(internalContext);
 

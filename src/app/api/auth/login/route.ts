@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { signInWithEmailAction } from "@/features/auth/actions";
+import { isLocalAuthEnabled, LOCAL_AUTH_DISABLED_ERROR } from "@/lib/auth-mode";
 import {
   KNOWN_DEVICE_COOKIE_NAME,
   extractTrustedClientIp,
@@ -21,6 +22,17 @@ const BASE_HEADERS = {
  * - Bloqueios retornam HTTP 429 + `Retry-After` igualmente para e-mails inexistentes.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  if (!isLocalAuthEnabled()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "local_auth_disabled",
+        error: LOCAL_AUTH_DISABLED_ERROR,
+      },
+      { status: 404, headers: BASE_HEADERS }
+    );
+  }
+
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
   const clientIp = extractTrustedClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");
