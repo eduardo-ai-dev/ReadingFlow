@@ -11,6 +11,8 @@ import { inspectImageHeader } from "@/server/catalog/image-header";
 import type {
   CoverFileAllowedContentType,
   CoverFileUpsertInput,
+  CoverQuotaUsage,
+  ScopedUserRepository,
 } from "@/server/db/orm-repository";
 
 /**
@@ -18,6 +20,157 @@ import type {
  * Nenhuma rota ou Server Action pode gravar BLOB acima deste limite.
  */
 export const COVER_FILE_MAX_BYTES = COVER_DATA_URL_MAX_BYTES; // 102_400 bytes
+
+/**
+ * Constantes centralizadas de cota e orçamento de armazenamento de capas no Cloudflare D1.
+ * Ajustáveis pelo dono conforme o crescimento do acervo dos amigos (plano D1 Free = 5 GB).
+ */
+export const COVER_STORAGE_LIMITS = {
+  /** Máximo de arquivos de capa enviados/importados por conta. */
+  userMaxFiles: 300,
+  /** Máximo de bytes totais em `cover_files` por conta (30 MB). */
+  userMaxBytes: 30 * 1024 * 1024,
+  /** Teto rígido global de `cover_files` no D1 (1 GB — margem segura abaixo dos 5 GB do D1 Free). */
+  globalMaxBytes: 1024 * 1024 * 1024,
+  /** Limiar de alerta estruturado em log (sem PII): 70% do orçamento global. */
+  globalAlertRatio: 0.7,
+} as const;
+
+export interface CoverStorageLimitsConfig {
+  userMaxFiles: number;
+  userMaxBytes: number;
+  globalMaxBytes: number;
+  globalAlertRatio: number;
+}
+
+export type CoverQuotaCheckResult =
+  | {
+      ok: true;
+      alertTriggered: boolean;
+      projectedUserCount: number;
+      projectedUserBytes: number;
+      projectedGlobalBytes: number;
+    }
+  | {
+      ok: false;
+      code: "user_count_limit" | "user_bytes_limit" | "global_bytes_limit";
+      status: 413 | 507;
+      error: string;
+    };
+
+/**
+ * Avalia cotas de armazenamento em `cover_files` usando apenas agregações sobre `byte_size`
+ * (sem jamais ler a coluna `bytes`), emitindo alerta estruturado sem PII acima de 70% do teto global.
+ */
+export function evaluateCoverQuotaLimits(params: {
+  userUsage: CoverQuotaUsage;
+  globalUsage: CoverQuotaUsage;
+  existingEditionByteSize: number | null;
+  incomingBytes: number;
+  limits?: Partial<CoverStorageLimitsConfig>;
+}): CoverQuotaCheckResult {
+  const limits: CoverStorageLimitsConfig = {
+    ...COVER_STORAGE_LIMITS,
+    ...params.limits,
+  };
+
+  const isReplacing = params.existingEditionByteSize !== null;
+  const previousBytes = params.existingEditionByteSize ?? 0;
+  const projectedUserCount = isReplacing
+    ? params.userUsage.count
+    : params.userUsage.count + 1;
+  const projectedUserBytes =
+    params.userUsage.totalBytes - previousBytes + params.incomingBytes;
+  const projectedGlobalBytes =
+    params.globalUsage.totalBytes - previousBytes + params.incomingBytes;
+
+  if (projectedUserCount > limits.userMaxFiles) {
+    return {
+      ok: false,
+      code: "user_count_limit",
+      status: 413,
+      error: `Você atingiu o limite de ${limits.userMaxFiles} capas enviadas na sua conta. Remova ou troque capas antigas por capas oficiais da busca para liberar espaço.`,
+    };
+  }
+
+  if (projectedUserBytes > limits.userMaxBytes) {
+    const limitMb = Math.round(limits.userMaxBytes / (1024 * 1024));
+    return {
+      ok: false,
+      code: "user_bytes_limit",
+      status: 413,
+      error: `Você atingiu a cota de ${limitMb} MB de capas enviadas na sua conta. Substitua capas antigas por capas da busca ou remova algumas para continuar.`,
+    };
+  }
+
+  if (projectedGlobalBytes > limits.globalMaxBytes) {
+    console.warn("[cover-files/quota]", {
+      event: "global_storage_cap_reached",
+      projectedGlobalBytes,
+      globalMaxBytes: limits.globalMaxBytes,
+      utilizationPct: Number(
+        ((projectedGlobalBytes / limits.globalMaxBytes) * 100).toFixed(2)
+      ),
+    });
+    return {
+      ok: false,
+      code: "global_bytes_limit",
+      status: 507,
+      error:
+        "O armazenamento de capas enviadas atingiu o limite temporário do servidor. Use uma capa oficial da busca ou avise o administrador.",
+    };
+  }
+
+  const utilizationRatio = projectedGlobalBytes / limits.globalMaxBytes;
+  const alertTriggered = utilizationRatio >= limits.globalAlertRatio;
+  if (alertTriggered) {
+    console.warn("[cover-files/quota]", {
+      event: "global_storage_alert_threshold",
+      projectedGlobalBytes,
+      globalMaxBytes: limits.globalMaxBytes,
+      utilizationPct: Number((utilizationRatio * 100).toFixed(2)),
+      alertThresholdPct: Math.round(limits.globalAlertRatio * 100),
+    });
+  }
+
+  return {
+    ok: true,
+    alertTriggered,
+    projectedUserCount,
+    projectedUserBytes,
+    projectedGlobalBytes,
+  };
+}
+
+/**
+ * Consulta uso atual em D1 (via índices `idx_cover_files_user_size` / `idx_cover_files_user_edition`,
+ * sem ler `bytes`) e valida a cota antes da gravação de um novo arquivo em `cover_files`.
+ */
+export async function checkCoverStorageQuotaForUser(params: {
+  repo: Pick<
+    ScopedUserRepository,
+    | "getUserCoverQuotaUsage"
+    | "getGlobalCoverQuotaUsage"
+    | "getCoverFileByteSize"
+  >;
+  editionId: string;
+  incomingBytes: number;
+  limits?: Partial<CoverStorageLimitsConfig>;
+}): Promise<CoverQuotaCheckResult> {
+  const [userUsage, globalUsage, existingEditionByteSize] = await Promise.all([
+    params.repo.getUserCoverQuotaUsage(),
+    params.repo.getGlobalCoverQuotaUsage(),
+    params.repo.getCoverFileByteSize(params.editionId),
+  ]);
+
+  return evaluateCoverQuotaLimits({
+    userUsage,
+    globalUsage,
+    existingEditionByteSize,
+    incomingBytes: params.incomingBytes,
+    limits: params.limits,
+  });
+}
 
 const MIME_TO_EXT: Record<CoverFileAllowedContentType, "webp" | "jpg" | "png"> =
   {

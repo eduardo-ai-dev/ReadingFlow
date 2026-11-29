@@ -6,7 +6,10 @@ import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
 import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
 import { buildUndoSnapshotRecord } from "@/server/db/undo-manager";
 import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
-import { prepareCoverFileFromDataUrl } from "@/server/catalog/cover-files";
+import {
+  checkCoverStorageQuotaForUser,
+  prepareCoverFileFromDataUrl,
+} from "@/server/catalog/cover-files";
 import type { CoverFileUpsertInput } from "@/server/db/orm-repository";
 import { createLiveCatalogPipeline } from "@/server/catalog/providers";
 import { canAutoUpdateEditionCover } from "@/features/catalog/cover-url";
@@ -342,6 +345,14 @@ export async function addBookToLibraryAction(rawInput: unknown): Promise<
         });
         if (!prepared.ok) {
           return { ok: false, error: prepared.error };
+        }
+        const quota = await checkCoverStorageQuotaForUser({
+          repo: ctx.repo,
+          editionId,
+          incomingBytes: prepared.file.byteSize,
+        });
+        if (!quota.ok) {
+          return { ok: false, error: quota.error };
         }
         persistedCoverUrl = prepared.routeUrl;
         upsertCoverFile = prepared.file;
@@ -683,6 +694,14 @@ export async function updateBookMetadataAction(
       if (!prepared.ok) {
         return { ok: false, error: prepared.error };
       }
+      const quota = await checkCoverStorageQuotaForUser({
+        repo: ctx.repo,
+        editionId: updatedEdition.id,
+        incomingBytes: prepared.file.byteSize,
+      });
+      if (!quota.ok) {
+        return { ok: false, error: quota.error };
+      }
       persistedCoverUrl = prepared.routeUrl;
       metadataUpsertCoverFile = prepared.file;
     } else {
@@ -987,6 +1006,14 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
       });
       if (!prepared.ok) {
         return { ok: false, error: prepared.error };
+      }
+      const quota = await checkCoverStorageQuotaForUser({
+        repo: ctx.repo,
+        editionId: edition.id,
+        incomingBytes: prepared.file.byteSize,
+      });
+      if (!quota.ok) {
+        return { ok: false, error: quota.error };
       }
       persistedCoverUrl = prepared.routeUrl;
       coverUpsertFile = prepared.file;

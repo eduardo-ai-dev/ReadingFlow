@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DEMO_READONLY_CODE, DEMO_READONLY_ERROR } from "@/lib/auth-demo";
 import { getAuthenticatedRequestContext } from "@/server/db/request-context";
 import {
+  checkCoverStorageQuotaForUser,
   COVER_FILE_MAX_BYTES,
   prepareCoverFileFromBytes,
   prepareCoverFileFromDataUrl,
@@ -161,6 +162,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       { ok: false, error: "Edição não encontrada no seu acervo." },
       { status: 404, headers: PRIVATE_NO_STORE }
+    );
+  }
+
+  const quota = await checkCoverStorageQuotaForUser({
+    repo: ctx.repo,
+    editionId: edition.id,
+    incomingBytes: prepared.file.byteSize,
+  });
+  if (!quota.ok) {
+    return NextResponse.json(
+      { ok: false, code: quota.code, error: quota.error },
+      { status: quota.status, headers: PRIVATE_NO_STORE }
     );
   }
 
