@@ -3176,6 +3176,591 @@ export async function ormBatchSaveShelfCustomization(params: {
   await d1.batch(stmts);
 }
 
+async function executeD1Batched(
+  d1: ReturnType<typeof getD1Database>,
+  stmts: ReturnType<typeof d1.prepare>[]
+): Promise<void> {
+  const CHUNK_SIZE = 100;
+  for (let i = 0; i < stmts.length; i += CHUNK_SIZE) {
+    await d1.batch(stmts.slice(i, i + CHUNK_SIZE));
+  }
+}
+
+export async function ormBatchApplyCsvImport(params: {
+  userId: string;
+  newWorks: Work[];
+  newEditions: Edition[];
+  newItems: LibraryItem[];
+  newReadings: Reading[];
+  newReviews: Review[];
+  job: ImportJob;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [];
+  const editionsById = new Map(params.newEditions.map((e) => [e.id, e]));
+
+  for (const w of params.newWorks) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO works (
+            id, user_id, title, original_title, original_language, contributors_json,
+            first_published_year, primary_genre, description, fingerprint, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          w.id,
+          safeUserId,
+          w.title,
+          w.originalTitle ?? null,
+          w.originalLanguage ?? "pt-BR",
+          JSON.stringify(w.contributors),
+          w.firstPublishedYear ?? null,
+          w.primaryGenre ?? null,
+          w.description ?? null,
+          w.fingerprint,
+          w.source,
+          w.createdAt
+        )
+    );
+  }
+
+  for (const ed of params.newEditions) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO editions (
+            id, work_id, user_id, isbn13, isbn10, title, subtitle, publisher, format,
+            pages, duration_seconds, published_on, edition_label, height_mm, width_mm, thickness_mm,
+            cover_url, cover_source, cover_locked, cover_selected_at, cover_color, spine_accent,
+            contributors_json, language, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          ed.id,
+          ed.workId,
+          safeUserId,
+          ed.isbn13 ?? null,
+          ed.isbn10 ?? null,
+          ed.title,
+          ed.subtitle ?? null,
+          ed.publisher ?? null,
+          ed.format,
+          ed.pages ?? null,
+          ed.durationSeconds ?? null,
+          ed.publishedOn ?? null,
+          ed.editionLabel ?? null,
+          ed.heightMm ?? null,
+          ed.widthMm ?? null,
+          ed.thicknessMm ?? null,
+          ed.coverUrl ?? null,
+          ed.coverSource ?? null,
+          ed.coverLocked ? 1 : 0,
+          ed.coverSelectedAt ?? null,
+          ed.coverColor ?? null,
+          ed.coverAccentColor ?? null,
+          JSON.stringify(ed.contributors),
+          ed.language,
+          ed.source ?? "import",
+          ed.createdAt
+        )
+    );
+  }
+
+  for (const it of params.newItems) {
+    const ed = editionsById.get(it.editionId);
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO library_items (
+            id, user_id, edition_id, shelf_id, shelf_position, status, price_paid, currency,
+            acquired_on, store, condition, notes, import_batch_id, favorite,
+            cover_url, cover_source, cover_locked, cover_selected_at, spine_color, spine_accent, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          it.id,
+          safeUserId,
+          it.editionId,
+          it.shelfId,
+          it.shelfPosition,
+          it.status,
+          it.pricePaid ?? null,
+          it.currency,
+          it.acquiredOn ?? null,
+          it.store ?? null,
+          it.condition ?? null,
+          it.notes ?? null,
+          it.importBatchId ?? null,
+          ed?.coverUrl ?? null,
+          ed?.coverSource ?? null,
+          ed?.coverLocked ? 1 : 0,
+          ed?.coverSelectedAt ?? null,
+          ed?.coverColor ?? null,
+          ed?.coverAccentColor ?? null,
+          it.createdAt
+        )
+    );
+  }
+
+  for (const r of params.newReadings) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO readings (
+            id, user_id, work_id, edition_id, library_item_id, format, status,
+            started_on, finished_on, progress_unit, progress_value, progress_total,
+            daily_logs_json, counts_for_goals, notes, abandon_reason, import_batch_id,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          r.id,
+          safeUserId,
+          r.workId,
+          r.editionId ?? null,
+          r.libraryItemId ?? null,
+          r.format,
+          r.status,
+          r.startedOn ?? null,
+          r.finishedOn ?? null,
+          r.progressUnit,
+          r.progressValue,
+          r.progressTotal ?? null,
+          JSON.stringify(r.dailyLogs ?? []),
+          r.countsForGoals ? 1 : 0,
+          r.notes ?? null,
+          r.abandonReason ?? null,
+          r.importBatchId ?? null,
+          r.createdAt,
+          r.updatedAt
+        )
+    );
+  }
+
+  for (const rev of params.newReviews) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO reviews (
+            id, user_id, work_id, rating, narration_rating, body, is_private,
+            import_batch_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          rev.id,
+          safeUserId,
+          rev.workId,
+          rev.rating,
+          rev.narrationRating ?? null,
+          rev.body ?? null,
+          rev.isPrivate ? 1 : 0,
+          rev.importBatchId ?? null,
+          rev.updatedAt,
+          rev.updatedAt
+        )
+    );
+  }
+
+  const job = params.job;
+  stmts.push(
+    d1
+      .prepare(
+        `INSERT INTO import_jobs (
+          id, user_id, source, status, total_rows, imported_rows, skipped_duplicates,
+          failed_rows, pending_review_json, created_ids_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        job.id,
+        safeUserId,
+        job.source,
+        job.status,
+        job.totalRows,
+        job.importedRows,
+        job.skippedDuplicates,
+        job.failedRows,
+        JSON.stringify(job.pendingReview),
+        JSON.stringify({
+          workIds: job.createdWorkIds,
+          editionIds: job.createdEditionIds,
+          itemIds: job.createdItemIds,
+          readingIds: job.createdReadingIds,
+          reviewIds: job.createdReviewIds,
+        }),
+        job.createdAt
+      )
+  );
+
+  await executeD1Batched(d1, stmts);
+}
+
+export async function ormBatchRollbackImportJob(params: {
+  userId: string;
+  job: ImportJob;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [];
+
+  for (const id of params.job.createdReviewIds) {
+    stmts.push(
+      d1
+        .prepare("DELETE FROM reviews WHERE id = ? AND user_id = ?")
+        .bind(id, safeUserId)
+    );
+  }
+  for (const id of params.job.createdReadingIds) {
+    stmts.push(
+      d1
+        .prepare("DELETE FROM readings WHERE id = ? AND user_id = ?")
+        .bind(id, safeUserId)
+    );
+  }
+  for (const id of params.job.createdItemIds) {
+    stmts.push(
+      d1
+        .prepare("DELETE FROM library_items WHERE id = ? AND user_id = ?")
+        .bind(id, safeUserId)
+    );
+  }
+  for (const id of params.job.createdEditionIds) {
+    stmts.push(
+      d1
+        .prepare("DELETE FROM editions WHERE id = ? AND user_id = ?")
+        .bind(id, safeUserId)
+    );
+  }
+  for (const id of params.job.createdWorkIds) {
+    stmts.push(
+      d1
+        .prepare("DELETE FROM works WHERE id = ? AND user_id = ?")
+        .bind(id, safeUserId)
+    );
+  }
+  stmts.push(
+    d1
+      .prepare(
+        "UPDATE import_jobs SET status = 'rolled_back' WHERE id = ? AND user_id = ?"
+      )
+      .bind(params.job.id, safeUserId)
+  );
+
+  await executeD1Batched(d1, stmts);
+}
+
+export async function ormBatchRestoreBackup(params: {
+  userId: string;
+  works: Work[];
+  editions: Edition[];
+  shelves: Shelf[];
+  items: LibraryItem[];
+  readings: Reading[];
+  reviews: Review[];
+  goals: ReadingGoal[];
+  wishlist: WishlistItem[];
+  userSettings?: UserSettings;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [
+    d1.prepare("DELETE FROM undo_snapshots WHERE user_id = ?").bind(safeUserId),
+    d1.prepare("DELETE FROM wishlist WHERE user_id = ?").bind(safeUserId),
+    d1.prepare("DELETE FROM goals WHERE user_id = ?").bind(safeUserId),
+    d1.prepare("DELETE FROM reviews WHERE user_id = ?").bind(safeUserId),
+    d1.prepare("DELETE FROM readings WHERE user_id = ?").bind(safeUserId),
+    d1.prepare("DELETE FROM library_items WHERE user_id = ?").bind(safeUserId),
+    d1.prepare("DELETE FROM shelves WHERE user_id = ?").bind(safeUserId),
+    d1.prepare("DELETE FROM editions WHERE user_id = ?").bind(safeUserId),
+    d1.prepare("DELETE FROM works WHERE user_id = ?").bind(safeUserId),
+  ];
+
+  const editionsById = new Map(params.editions.map((e) => [e.id, e]));
+  const nowIso = new Date().toISOString();
+
+  for (const s of params.shelves) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO shelves (id, user_id, name, kind, sort_mode, position, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(s.id, safeUserId, s.name, s.kind, s.sortMode, s.position, nowIso)
+    );
+  }
+
+  for (const w of params.works) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO works (
+            id, user_id, title, original_title, original_language, contributors_json,
+            first_published_year, primary_genre, description, fingerprint, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          w.id,
+          safeUserId,
+          w.title,
+          w.originalTitle ?? null,
+          w.originalLanguage ?? "pt-BR",
+          JSON.stringify(w.contributors),
+          w.firstPublishedYear ?? null,
+          w.primaryGenre ?? null,
+          w.description ?? null,
+          w.fingerprint,
+          w.source,
+          w.createdAt
+        )
+    );
+  }
+
+  for (const ed of params.editions) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO editions (
+            id, work_id, user_id, isbn13, isbn10, title, subtitle, publisher, format,
+            pages, duration_seconds, published_on, edition_label, height_mm, width_mm, thickness_mm,
+            cover_url, cover_source, cover_locked, cover_selected_at, cover_color, spine_accent,
+            contributors_json, language, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          ed.id,
+          ed.workId,
+          safeUserId,
+          ed.isbn13 ?? null,
+          ed.isbn10 ?? null,
+          ed.title,
+          ed.subtitle ?? null,
+          ed.publisher ?? null,
+          ed.format,
+          ed.pages ?? null,
+          ed.durationSeconds ?? null,
+          ed.publishedOn ?? null,
+          ed.editionLabel ?? null,
+          ed.heightMm ?? null,
+          ed.widthMm ?? null,
+          ed.thicknessMm ?? null,
+          ed.coverUrl ?? null,
+          ed.coverSource ?? null,
+          ed.coverLocked ? 1 : 0,
+          ed.coverSelectedAt ?? null,
+          ed.coverColor ?? null,
+          ed.coverAccentColor ?? null,
+          JSON.stringify(ed.contributors),
+          ed.language,
+          ed.source ?? "manual",
+          ed.createdAt
+        )
+    );
+  }
+
+  for (const it of params.items) {
+    const ed = editionsById.get(it.editionId);
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO library_items (
+            id, user_id, edition_id, shelf_id, shelf_position, status, price_paid, currency,
+            acquired_on, store, condition, notes, import_batch_id, favorite,
+            cover_url, cover_source, cover_locked, cover_selected_at, spine_color, spine_accent, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          it.id,
+          safeUserId,
+          it.editionId,
+          it.shelfId,
+          it.shelfPosition,
+          it.status,
+          it.pricePaid ?? null,
+          it.currency,
+          it.acquiredOn ?? null,
+          it.store ?? null,
+          it.condition ?? null,
+          it.notes ?? null,
+          it.importBatchId ?? null,
+          ed?.coverUrl ?? null,
+          ed?.coverSource ?? null,
+          ed?.coverLocked ? 1 : 0,
+          ed?.coverSelectedAt ?? null,
+          ed?.coverColor ?? null,
+          ed?.coverAccentColor ?? null,
+          it.createdAt
+        )
+    );
+  }
+
+  for (const r of params.readings) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO readings (
+            id, user_id, work_id, edition_id, library_item_id, format, status,
+            started_on, finished_on, progress_unit, progress_value, progress_total,
+            daily_logs_json, counts_for_goals, notes, abandon_reason, import_batch_id,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          r.id,
+          safeUserId,
+          r.workId,
+          r.editionId ?? null,
+          r.libraryItemId ?? null,
+          r.format,
+          r.status,
+          r.startedOn ?? null,
+          r.finishedOn ?? null,
+          r.progressUnit,
+          r.progressValue,
+          r.progressTotal ?? null,
+          JSON.stringify(r.dailyLogs ?? []),
+          r.countsForGoals ? 1 : 0,
+          r.notes ?? null,
+          r.abandonReason ?? null,
+          r.importBatchId ?? null,
+          r.createdAt,
+          r.updatedAt
+        )
+    );
+  }
+
+  for (const rev of params.reviews) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO reviews (
+            id, user_id, work_id, rating, narration_rating, body, is_private,
+            import_batch_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          rev.id,
+          safeUserId,
+          rev.workId,
+          rev.rating,
+          rev.narrationRating ?? null,
+          rev.body ?? null,
+          rev.isPrivate ? 1 : 0,
+          rev.importBatchId ?? null,
+          rev.updatedAt,
+          rev.updatedAt
+        )
+    );
+  }
+
+  for (const g of params.goals) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO goals (
+            id, user_id, title, kind, period, starts_on, ends_on, target_value,
+            tolerance_percent, count_rereads, formats_json, paused, paused_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          g.id,
+          safeUserId,
+          g.title,
+          g.kind,
+          g.period,
+          g.startsOn,
+          g.endsOn,
+          g.targetValue,
+          g.tolerancePercent,
+          g.countRereads ? 1 : 0,
+          g.formats ? JSON.stringify(g.formats) : null,
+          g.paused ? 1 : 0,
+          g.pausedAt ?? null,
+          g.createdAt
+        )
+    );
+  }
+
+  for (const wish of params.wishlist) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO wishlist (
+            id, user_id, work_id, edition_id, priority, target_price, currency,
+            where_to_buy, notes, status, resolved_at, library_item_id, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          wish.id,
+          safeUserId,
+          wish.workId,
+          wish.editionId ?? null,
+          wish.priority,
+          wish.targetPrice ?? null,
+          wish.currency,
+          wish.whereToBuy ?? null,
+          wish.notes ?? null,
+          wish.status,
+          wish.resolvedAt ?? null,
+          wish.libraryItemId ?? null,
+          wish.createdAt
+        )
+    );
+  }
+
+  if (params.userSettings) {
+    const s = params.userSettings;
+    stmts.push(
+      d1
+        .prepare(
+          `UPDATE users SET theme = ?, density = ?, motion = ?, fx = ? WHERE id = ?`
+        )
+        .bind(s.theme, s.density, s.motion, s.fx, safeUserId)
+    );
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO user_settings (
+            user_id, theme, density, motion, fx, shelf_layout_json, ambient_preferences_json,
+            focus_default_mode, haptics_enabled, onboarding_guide_json, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id) DO UPDATE SET
+            theme = excluded.theme,
+            density = excluded.density,
+            motion = excluded.motion,
+            fx = excluded.fx,
+            shelf_layout_json = excluded.shelf_layout_json,
+            ambient_preferences_json = excluded.ambient_preferences_json,
+            focus_default_mode = excluded.focus_default_mode,
+            haptics_enabled = excluded.haptics_enabled,
+            onboarding_guide_json = excluded.onboarding_guide_json,
+            updated_at = excluded.updated_at`
+        )
+        .bind(
+          safeUserId,
+          s.theme,
+          s.density,
+          s.motion,
+          s.fx,
+          JSON.stringify(s.shelfLayout),
+          JSON.stringify(s.ambientPreferences),
+          s.focusDefaultMode,
+          s.hapticsEnabled === false ? 0 : 1,
+          JSON.stringify(
+            s.onboardingGuide ?? {
+              dismissed: false,
+              reopened: false,
+              completedSteps: [],
+            }
+          ),
+          s.updatedAt || nowIso
+        )
+    );
+  }
+
+  await executeD1Batched(d1, stmts);
+}
+
 /**
  * Fábrica de repositório D1 estritamente escopada a um único `userId` (`repo(userId)`).
  * Toda leitura e mutação fixa o `userId` no servidor, bloqueando acesso cruzado entre contas.
@@ -3329,6 +3914,14 @@ export function createUserRepository(rawUserId: string) {
         "userId"
       >
     ) => ormBatchSaveShelfCustomization({ ...params, userId }),
+    batchApplyCsvImport: (
+      params: Omit<Parameters<typeof ormBatchApplyCsvImport>[0], "userId">
+    ) => ormBatchApplyCsvImport({ ...params, userId }),
+    batchRollbackImportJob: (job: ImportJob) =>
+      ormBatchRollbackImportJob({ userId, job }),
+    batchRestoreBackup: (
+      params: Omit<Parameters<typeof ormBatchRestoreBackup>[0], "userId">
+    ) => ormBatchRestoreBackup({ ...params, userId }),
     loadWorkspace: () => ormLoadUserWorkspace(userId),
   };
 }

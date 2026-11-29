@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { DEMO_READONLY_CODE, DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  ensureWorkspaceSettings,
-  getAuthenticatedWorkspace,
-  isDemoWorkspace,
-} from "@/server/store/memory-repository";
+import { getAuthenticatedRequestContext } from "@/server/db/request-context";
+import { mapSettingsRowToUserSettings } from "@/server/db/orm-repository";
 import { createPortableBackupJson } from "@/features/portability/rules";
 import { serializeRowsToSafeCsv } from "@/server/security/csv";
 import { formatDateInTimezone } from "@/lib/dates";
@@ -79,31 +76,30 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
   }
 
-  const ws = await getAuthenticatedWorkspace();
-  if (!ws) {
+  const ctx = await getAuthenticatedRequestContext();
+  if (!ctx) {
     return NextResponse.json(
       { error: "Não autenticado." },
       { status: 401, headers: { "Cache-Control": "private, no-store" } }
     );
   }
-  if (isDemoWorkspace(ws)) {
+  if (ctx.isDemo) {
     return NextResponse.json(
       { error: DEMO_READONLY_ERROR, code: DEMO_READONLY_CODE },
       { status: 403, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 
-  const dateStamp = formatDateInTimezone(new Date(), ws.profile.timezone);
+  const dateStamp = formatDateInTimezone(new Date(), ctx.profile.timezone);
   const privateCacheHeader = { "Cache-Control": "private, no-store" };
 
   if (format === "csv") {
-    const worksById = new Map(ws.works.map((w) => [w.id, w]));
-    const editionsById = new Map(ws.editions.map((e) => [e.id, e]));
-    const shelvesById = new Map(ws.shelves.map((s) => [s.id, s]));
-    const reviewsByWorkId = new Map(ws.reviews.map((r) => [r.workId, r]));
-
-    // Exportação específica por entidade ou padrão de livros
     if (entity === "readings") {
+      const [works, readings] = await Promise.all([
+        ctx.repo.getWorks(),
+        ctx.repo.getReadings(),
+      ]);
+      const worksById = new Map(works.map((w) => [w.id, w]));
       const headers = [
         "id_obra",
         "titulo",
@@ -114,7 +110,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         "progresso_unidade",
         "progresso_valor",
       ];
-      const rows = ws.readings.map((r) => {
+      const rows = readings.map((r) => {
         const work = worksById.get(r.workId);
         return [
           r.workId,
@@ -139,6 +135,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
 
     if (entity === "wishlist") {
+      const [works, wishlist] = await Promise.all([
+        ctx.repo.getWorks(),
+        ctx.repo.getWishlist(),
+      ]);
+      const worksById = new Map(works.map((w) => [w.id, w]));
       const headers = [
         "id_desejo",
         "titulo",
@@ -147,7 +148,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         "moeda",
         "notas",
       ];
-      const rows = ws.wishlist.map((w) => {
+      const rows = wishlist.map((w) => {
         const work = worksById.get(w.workId);
         return [
           w.id,
@@ -169,8 +170,33 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       });
     }
 
-    // Padrão: livros
-    const rows = ws.items.map((item) => {
+    // Padrão: livros (lido diretamente do D1 com metadados de capa por usuário)
+    const [works, rawEditions, shelves, itemsRes, reviews] = await Promise.all([
+      ctx.repo.getWorks(),
+      ctx.repo.getEditions(),
+      ctx.repo.getShelves(),
+      ctx.repo.getLibraryItemsWithCoverOverrides(),
+      ctx.repo.getReviews(),
+    ]);
+    const editions = rawEditions.map((ed) => {
+      const ov = itemsRes.coverByEditionId.get(ed.id);
+      if (!ov) return ed;
+      return {
+        ...ed,
+        coverUrl: ov.coverUrl ?? ed.coverUrl,
+        coverSource: ov.coverSource ?? ed.coverSource,
+        coverLocked: ov.coverLocked || Boolean(ed.coverLocked),
+        coverSelectedAt: ov.coverSelectedAt ?? ed.coverSelectedAt,
+        coverColor: ov.spineColor ?? ed.coverColor,
+        coverAccentColor: ov.spineAccent ?? ed.coverAccentColor,
+      };
+    });
+    const worksById = new Map(works.map((w) => [w.id, w]));
+    const editionsById = new Map(editions.map((e) => [e.id, e]));
+    const shelvesById = new Map(shelves.map((s) => [s.id, s]));
+    const reviewsByWorkId = new Map(reviews.map((r) => [r.workId, r]));
+
+    const rows = itemsRes.items.map((item) => {
       const edition = editionsById.get(item.editionId);
       const work = edition ? worksById.get(edition.workId) : undefined;
       const shelf = shelvesById.get(item.shelfId);
@@ -226,19 +252,29 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
   }
 
-  // Backup JSON completo e restaurável (inclui capas escolhidas/travadas, estantes 3D e user_settings da conta)
-  const userSettings = ensureWorkspaceSettings(ws);
+  // Backup JSON completo e restaurável lido diretamente do D1
+  const hydrated = await ctx.repo.loadWorkspace();
+  if (!hydrated) {
+    return NextResponse.json(
+      { error: "Não autenticado." },
+      { status: 401, headers: privateCacheHeader }
+    );
+  }
+  const userSettings = mapSettingsRowToUserSettings(
+    hydrated.settingsRow,
+    ctx.profile
+  );
   const backupJson = createPortableBackupJson({
     exportedAtIso: new Date().toISOString(),
     state: {
-      works: ws.works,
-      editions: ws.editions,
-      items: ws.items,
-      readings: ws.readings,
-      reviews: ws.reviews,
-      goals: ws.goals,
-      wishlist: ws.wishlist,
-      shelves: ws.shelves,
+      works: hydrated.works,
+      editions: hydrated.editions,
+      items: hydrated.items,
+      readings: hydrated.readings,
+      reviews: hydrated.reviews,
+      goals: hydrated.goals,
+      wishlist: hydrated.wishlist,
+      shelves: hydrated.shelves,
       userSettings,
     },
   });

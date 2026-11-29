@@ -471,16 +471,20 @@ describe("Persistência por usuário, isolamento A/B, cover_locked, user_setting
       );
     }
 
-    // Restauração do JSON em uma conta limpa (userC) reatribui tudo para userC
+    // Restauração do JSON em uma conta limpa (userC) reatribui tudo para userC no D1
     const userC = await createUser("restore-target");
     useSessionCookie(userC.sessionCookie);
     const restored = await restoreBackupJsonAction({ rawJson: backupText });
     expect(restored.ok).toBe(true);
-    expect(userC.ws.works).toHaveLength(2);
-    expect(userC.ws.editions.some((e) => e.coverLocked === true)).toBe(true);
-    expect(userC.ws.settings?.userId).toBe(userC.userId);
-    expect(userC.ws.settings?.theme).toBe("dark-academia");
-    expect(userC.ws.settings?.shelfLayout.themeConfig?.material).toBe("bordo");
+    const repoC = createUserRepository(userC.userId);
+    const worksC = await repoC.getWorks();
+    const editionsC = await repoC.getEditions();
+    const settingsC = await getUserSettings();
+    expect(worksC).toHaveLength(2);
+    expect(editionsC.some((e) => e.coverLocked === true)).toBe(true);
+    expect(settingsC.userId).toBe(userC.userId);
+    expect(settingsC.theme).toBe("dark-academia");
+    expect(settingsC.shelfLayout.themeConfig?.material).toBe("bordo");
 
     // Exclusão de conta apaga tudo em cascata (usuário, e-mail, capas privadas e sessões)
     const deleted = await deleteMyAccountAction({
