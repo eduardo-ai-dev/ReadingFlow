@@ -1,6 +1,6 @@
 # ADR-0006 — Decisões de Produto e Infraestrutura (Estante 3D, Capas, Provedores e Deploy)
 
-- **Status:** Aceito
+- **Status:** Substituído por [`ADR-0007`](0007-cloudflare-access-e-plano-b.md) (mantido apenas como registro histórico da fase anterior à consolidação em Cloudflare Workers + D1 + Access).
 - **Data:** 2026-11-22
 - **Contexto:** Fechamento das Etapas 1–6 (R0 + Estante 3D) e preparação para a Etapa 7 (migração para Supabase em staging).
 
