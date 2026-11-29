@@ -19,5 +19,15 @@ export default defineConfig({
     setupFiles: ["./tests/setup-sqlite.ts"],
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     exclude: ["node_modules", ".next", "e2e", ".agents", ".docs"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text-summary", "lcov"],
+      reportsDirectory: "./coverage",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/**/*.d.ts",
+        "src/server/landing/landing-layouts.generated.ts",
+      ],
+    },
   },
 });
