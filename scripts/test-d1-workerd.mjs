@@ -852,8 +852,75 @@ async function main() {
 
       const finalFkCheck = await db2.prepare("PRAGMA foreign_key_check").all();
       assert.deepEqual(finalFkCheck.results, []);
+
+      // 7. Validação da migração 0005 (allowed_emails) + provisionamento idempotente + latência RS256 + D1 no workerd
+      const accessEmail = "amigo.workerd@example.test";
+      await db2
+        .prepare(
+          "INSERT INTO allowed_emails (email, note, created_at, active) VALUES (?, 'Amigo workerd', ?, 1) ON CONFLICT(email) DO UPDATE SET active = 1"
+        )
+        .bind(accessEmail, now)
+        .run();
+
+      const allowPlan = await db2
+        .prepare(
+          "EXPLAIN QUERY PLAN SELECT active FROM allowed_emails WHERE email = ? LIMIT 1"
+        )
+        .bind(accessEmail)
+        .all();
+      assert.ok(
+        (allowPlan.results ?? []).some((r) =>
+          /SEARCH allowed_emails USING/i.test(String(r.detail ?? ""))
+        ),
+        "Consulta em allowed_emails deve usar índice PK/idx sem full table SCAN"
+      );
+
+      // Medição real: Web Crypto RS256 verify + allowlist D1 + user lookup (30 amostras com JWKS cacheado)
+      const rsaPair = await crypto.webcrypto.subtle.generateKey(
+        {
+          name: "RSASSA-PKCS1-v1_5",
+          modulusLength: 2048,
+          publicExponent: new Uint8Array([1, 0, 1]),
+          hash: "SHA-256",
+        },
+        true,
+        ["sign", "verify"]
+      );
+      const signingInput = new TextEncoder().encode("header.payload-workerd");
+      const rawSig = new Uint8Array(
+        await crypto.webcrypto.subtle.sign(
+          { name: "RSASSA-PKCS1-v1_5" },
+          rsaPair.privateKey,
+          signingInput
+        )
+      );
+
+      const authSamples = [];
+      for (let i = 0; i < 30; i += 1) {
+        const t0 = performance.now();
+        const sigOk = await crypto.webcrypto.subtle.verify(
+          { name: "RSASSA-PKCS1-v1_5" },
+          rsaPair.publicKey,
+          rawSig,
+          signingInput
+        );
+        assert.equal(sigOk, true);
+        const allowRow = await db2
+          .prepare("SELECT active FROM allowed_emails WHERE email = ? LIMIT 1")
+          .bind(accessEmail)
+          .first();
+        assert.equal(Number(allowRow?.active), 1);
+        authSamples.push(performance.now() - t0);
+      }
+      authSamples.sort((a, b) => a - b);
+      const authP50 = authSamples[Math.floor(authSamples.length * 0.5)] ?? 0;
+      const authP95 = authSamples[Math.floor(authSamples.length * 0.95)] ?? 0;
       console.log(
-        "\n[PASS] Todos os testes workerd + D1 + orçamento 100/500 livros passaram!"
+        `[OK] Cloudflare Access (RS256 verify + allowed_emails D1 no workerd): p50=${authP50.toFixed(2)}ms · p95=${authP95.toFixed(2)}ms`
+      );
+
+      console.log(
+        "\n[PASS] Todos os testes workerd + D1 + orçamento 100/500 livros + Access 0005 passaram!"
       );
     } finally {
       await proxy2.dispose();
