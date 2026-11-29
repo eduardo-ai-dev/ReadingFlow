@@ -307,23 +307,24 @@ export function CoverEditionPicker({
           );
         }
 
-        // Se não há capa salva e o resultado trouxe match inequívoco (ex.: "ol: 1 ok"),
+        // Se não há capa salva (e não está com capa travada) e o resultado trouxe match inequívoco auto-aplicável,
         // persiste automaticamente via onApply em contas reais. Na demonstração somente leitura,
         // apenas pré-seleciona o card sem disparar gravação no banco.
-        const unambiguous = !selectedCoverUrl
-          ? isUnambiguousCoverMatch(
-              {
-                title: cleanTitle || title,
-                author: cleanAuthor || author,
-                isbn: cleanIsbn || isbn,
-              },
-              nextCandidates
-            )
-          : null;
+        const unambiguous =
+          !selectedCoverUrl && !isCoverLocked
+            ? isUnambiguousCoverMatch(
+                {
+                  title: cleanTitle || title,
+                  author: cleanAuthor || author,
+                  isbn: cleanIsbn || isbn,
+                },
+                nextCandidates
+              )
+            : null;
 
-        if (unambiguous) {
+        if (unambiguous && unambiguous.autoApplicable !== false) {
           setSelectedId(unambiguous.id);
-          if (!isDemoReadOnly) {
+          if (!isDemoReadOnly && !isCoverLocked) {
             onApply({
               coverUrl: unambiguous.coverUrl,
               coverSource: unambiguous.source,
@@ -363,6 +364,7 @@ export function CoverEditionPicker({
       author,
       isbn,
       selectedCoverUrl,
+      isCoverLocked,
       onApply,
     ]
   );

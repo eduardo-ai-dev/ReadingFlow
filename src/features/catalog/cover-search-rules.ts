@@ -100,6 +100,14 @@ export interface CoverSearchCandidate {
   uncertainMatch?: boolean;
   /** Estratégia que originou a candidata. */
   strategy?: string;
+  /** Nível de confiança normalizado (0..1) para correspondência com a obra requisitada. */
+  confidence?: number;
+  /** Título correspondido identificado nos metadados da candidata. */
+  matchedTitle?: string;
+  /** Autor correspondido identificado nos metadados da candidata. */
+  matchedAuthor?: string;
+  /** Indica se a candidata cumpre todos os requisitos para auto-aplicação segura sem intervenção manual. */
+  autoApplicable?: boolean;
 }
 
 export const COVER_MIN_WIDTH_PX = 200;
@@ -556,9 +564,126 @@ export function estimateCoverResolutionBonus(
   return 7;
 }
 
+const TITLE_STOPWORDS = new Set([
+  "de",
+  "da",
+  "do",
+  "das",
+  "dos",
+  "e",
+  "a",
+  "o",
+  "as",
+  "os",
+  "um",
+  "uma",
+  "uns",
+  "umas",
+  "em",
+  "no",
+  "na",
+  "nos",
+  "nas",
+  "por",
+  "para",
+  "com",
+  "sem",
+  "the",
+  "of",
+  "and",
+  "in",
+  "on",
+  "at",
+  "to",
+  "for",
+  "with",
+  "a",
+  "an",
+]);
+
+const DERIVATIVE_DISQUALIFIERS: readonly RegExp[] = [
+  /\bresumo\b/i,
+  /\bsummary\b/i,
+  /\ban[aá]lise(?:\s+liter[aá]ria)?\b/i,
+  /\bguia(?:\s+de\s+estudo)?\b/i,
+  /\bstudy\s+guide\b/i,
+  /\bvestibular\b/i,
+  /\bhq\b/i,
+  /\bquadrinhos\b/i,
+  /\bfichamento\b/i,
+  /\bworkbook\b/i,
+  /\bsinopse\s+comentada\b/i,
+  /\bapontamentos\b/i,
+  /\bsparkles?\s*notes\b/i,
+  /\bcliff\s*notes\b/i,
+  /\bblinkist\b/i,
+  /\bkey\s+takeaways\b/i,
+];
+
 /**
- * Calcula pontuação de correspondência (0..100) e define `uncertainMatch` ("correspondência incerta")
- * sem descartar candidatas por ambiguidade de autor ou largura de metadados.
+ * Normaliza e extrai tokens significativos de título (removendo diacríticos, pontuação e stopwords).
+ */
+export function extractSignificantTitleTokens(title: string): string[] {
+  return normalizeCoverText(title)
+    .split(" ")
+    .filter((t) => t.length >= 2 && !TITLE_STOPWORDS.has(t));
+}
+
+/**
+ * Extrai todos os sobrenomes potenciais de uma string de autor, tratando tanto
+ * formato ocidental direto ("Machado de Assis") quanto invertido ("Assis, Machado de").
+ */
+export function extractAuthorCandidateSurnames(authorName: string): string[] {
+  const trimmed = authorName.trim();
+  if (!trimmed) return [];
+
+  // Se houver vírgula ("Assis, Machado"), o primeiro termo antes da vírgula é o sobrenome
+  const commaParts = trimmed.split(",");
+  const surnames: string[] = [];
+  if (commaParts.length > 1 && commaParts[0]) {
+    const rawInverted = normalizeCoverText(commaParts[0])
+      .split(" ")
+      .filter(
+        (t) =>
+          t.length >= 2 &&
+          !AUTHOR_STOPWORDS.has(t) &&
+          !AUTHOR_GENERATIONAL_SUFFIXES.has(t)
+      );
+    if (rawInverted.length > 0) {
+      surnames.push(...rawInverted);
+    }
+  }
+
+  // Tokens normais
+  const rawTokens = normalizeCoverText(trimmed)
+    .split(" ")
+    .filter((t) => t.length >= 2 && !AUTHOR_STOPWORDS.has(t));
+
+  const withoutSuffix = rawTokens.filter(
+    (t) => !AUTHOR_GENERATIONAL_SUFFIXES.has(t)
+  );
+  const effective = withoutSuffix.length > 0 ? withoutSuffix : rawTokens;
+  if (effective.length > 0) {
+    const last = effective[effective.length - 1];
+    if (last && !surnames.includes(last)) surnames.push(last);
+  }
+
+  return surnames;
+}
+
+/**
+ * Calcula pontuação de correspondência (0..100), confiança (0..1) e elegibilidade para
+ * auto-aplicação (`autoApplicable`) de uma candidata de capa.
+ *
+ * Regras estritas:
+ * 1. Normalização NFD sem acentos/pontuação, sem stopwords no título, comparação de sobrenomes
+ *    aceitando "Nome Sobrenome" e "Sobrenome, Nome".
+ * 2. Se o livro tiver autor e o candidato tiver autores conhecidos mas nenhum sobrenome em comum,
+ *    descarta imediatamente (score 0, confidence 0, autoApplicable false), inclusive em busca por ISBN.
+ * 3. Bloqueia URL direta/cega de capa por ISBN sem metadados de título e autor para auto-aplicação.
+ * 4. Bloqueia derivados ("resumo", "guia de estudo", "análise literária", "vestibular", "hq", "quadrinhos", "fichamento")
+ *    quando o título pedido não contiver esses termos.
+ * 5. `autoApplicable = true` apenas com confiança >= 0.85 e imagem válida (dimensões > 10).
  */
 export function scoreCoverCandidate(
   query: {
@@ -567,62 +692,131 @@ export function scoreCoverCandidate(
     isbn?: string | null;
   },
   candidate: CoverSearchCandidate
-): { matchScore: number; uncertainMatch: boolean } {
-  let score = 30;
-  let uncertain = false;
-
+): {
+  matchScore: number;
+  uncertainMatch: boolean;
+  confidence: number;
+  matchedTitle?: string;
+  matchedAuthor?: string;
+  autoApplicable: boolean;
+} {
+  const reqTitle = query.title?.trim() ?? "";
+  const reqAuthor = query.author?.trim() ?? "";
   const queryIsbn = query.isbn ? normalizeToIsbn13(query.isbn) : null;
   const candIsbn = candidate.isbn ? normalizeToIsbn13(candidate.isbn) : null;
   const isbnExact = Boolean(queryIsbn && candIsbn && queryIsbn === candIsbn);
+
+  const matchedTitle = candidate.title?.trim() || undefined;
+  const matchedAuthor = candidate.authors?.[0]?.trim() || undefined;
+
+  // 1. Bloqueio de derivados quando o título requisitado não contém termos de derivado
+  const candTitleNorm = normalizeCoverText(candidate.title || "");
+  const reqTitleNorm = normalizeCoverText(reqTitle);
+  const isReqDerivative = DERIVATIVE_DISQUALIFIERS.some((re) =>
+    re.test(reqTitleNorm)
+  );
+  const isCandDerivative = DERIVATIVE_DISQUALIFIERS.some((re) =>
+    re.test(candTitleNorm)
+  );
+
+  if (!isReqDerivative && isCandDerivative) {
+    return {
+      matchScore: 0,
+      uncertainMatch: true,
+      confidence: 0,
+      matchedTitle,
+      matchedAuthor,
+      autoApplicable: false,
+    };
+  }
+
+  // 2. Validação estrita de autor: se o livro tiver autor solicitado e o candidato tiver autores,
+  // exige ao menos um sobrenome ou token compartilhado. Se divergir completamente -> score 0.
+  if (reqAuthor && candidate.authors && candidate.authors.length > 0) {
+    const reqSurnames = extractAuthorCandidateSurnames(reqAuthor);
+    const candSurnames = candidate.authors.flatMap(
+      extractAuthorCandidateSurnames
+    );
+
+    const hasCommonSurname = reqSurnames.some((rs) =>
+      candSurnames.includes(rs)
+    );
+    const tokenMatch = evaluateAuthorMatch(reqAuthor, candidate.authors);
+
+    if (!hasCommonSurname && tokenMatch.status === "mismatch") {
+      // Divergência completa de autor (ex.: pediu Machado de Assis e veio Homero ou outro autor)
+      return {
+        matchScore: 0,
+        uncertainMatch: true,
+        confidence: 0,
+        matchedTitle,
+        matchedAuthor,
+        autoApplicable: false,
+      };
+    }
+  }
+
+  // 3. Verificação de URL direta/cega de ISBN sem metadados de título e autor
+  const isBlindIsbnUrl =
+    (!candidate.title ||
+      candidate.title.toLowerCase().startsWith("isbn ") ||
+      candidate.title === candidate.isbn) &&
+    (!candidate.authors || candidate.authors.length === 0);
+
+  let score = 30;
+  let uncertain = false;
 
   if (isbnExact) {
     score += 45;
   }
 
-  // Avaliação de título (comparando tanto título completo quanto título principal sem subtítulo)
-  const rawQueryTitle = query.title?.trim() ?? "";
-  const normQueryFull = normalizeCoverText(rawQueryTitle);
-  const normQueryMain = normalizeCoverText(
-    stripBookTitleSubtitle(rawQueryTitle)
-  );
-  const normCandFull = normalizeCoverText(candidate.title);
+  // Avaliação de título sem stopwords
+  const normQueryMain = normalizeCoverText(stripBookTitleSubtitle(reqTitle));
+  const normCandFull = normalizeCoverText(candidate.title || "");
   const normCandMain = normalizeCoverText(
-    stripBookTitleSubtitle(candidate.title)
+    stripBookTitleSubtitle(candidate.title || "")
   );
 
   let titleMatchedStrongly = false;
+  let titleRatio = 0;
+
   if (!normQueryMain) {
     titleMatchedStrongly = true;
+    titleRatio = 1;
   } else if (
-    normCandFull === normQueryFull ||
+    normCandFull === reqTitleNorm ||
     normCandMain === normQueryMain ||
     normCandFull === normQueryMain ||
-    normCandMain === normQueryFull
+    normCandMain === reqTitleNorm
   ) {
     score += 35;
     titleMatchedStrongly = true;
+    titleRatio = 1;
   } else {
-    const queryTokens = normQueryMain.split(" ").filter((t) => t.length >= 2);
-    const candTokens = new Set(
-      normCandFull.split(" ").filter((t) => t.length >= 2)
+    const queryTokens = extractSignificantTitleTokens(
+      stripBookTitleSubtitle(reqTitle)
     );
-    const sharedCount = queryTokens.filter((t) => candTokens.has(t)).length;
-    const ratio = queryTokens.length > 0 ? sharedCount / queryTokens.length : 0;
+    const candTokens = new Set(
+      extractSignificantTitleTokens(candidate.title || "")
+    );
 
-    if (ratio >= 0.8) {
-      score += 22;
+    const sharedCount = queryTokens.filter((t) => candTokens.has(t)).length;
+    titleRatio = queryTokens.length > 0 ? sharedCount / queryTokens.length : 0;
+
+    if (titleRatio >= 0.8) {
+      score += 24;
       titleMatchedStrongly = true;
-    } else if (ratio >= 0.5) {
+    } else if (titleRatio >= 0.5) {
       score += 10;
       uncertain = true;
     } else {
-      score -= 18;
+      score -= 20;
       uncertain = true;
     }
   }
 
-  // Avaliação de autor (reduz pontuação em vez de rejeitar)
-  const authorEval = evaluateAuthorMatch(query.author, candidate.authors);
+  // Avaliação de autor
+  const authorEval = evaluateAuthorMatch(reqAuthor, candidate.authors || []);
   score += authorEval.scoreDelta;
   if (authorEval.isAmbiguous && !isbnExact) {
     if (authorEval.status === "mismatch" || authorEval.status === "missing") {
@@ -635,14 +829,61 @@ export function scoreCoverCandidate(
   // Bônus por resolução / tamanho
   score += estimateCoverResolutionBonus(candidate);
 
-  const clampedScore = Math.max(5, Math.min(100, Math.round(score)));
+  const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
   if (clampedScore < COVER_UNCERTAIN_SCORE_THRESHOLD && !isbnExact) {
     uncertain = true;
   }
 
+  // Cálculo da confiança (0..1)
+  let confidence = 0.5;
+  if (isbnExact) {
+    if (authorEval.matches && titleMatchedStrongly) {
+      confidence = 0.98;
+    } else if (authorEval.matches || titleMatchedStrongly) {
+      confidence = 0.92;
+    } else {
+      confidence = 0.86;
+    }
+  } else {
+    if (titleMatchedStrongly && authorEval.status === "exact") {
+      confidence = 0.95;
+    } else if (titleMatchedStrongly && authorEval.matches) {
+      confidence = 0.88;
+    } else if (titleRatio >= 0.8 && authorEval.matches) {
+      confidence = 0.85;
+    } else if (titleMatchedStrongly) {
+      confidence = 0.7;
+    } else {
+      confidence = Math.max(0.1, clampedScore / 100);
+    }
+  }
+
+  // Validação de imagem para auto-aplicação
+  const hasValidDimensions =
+    (typeof candidate.width !== "number" || candidate.width > 10) &&
+    (typeof candidate.height !== "number" || candidate.height > 10);
+
+  const isPlaceholder = isInvalidCoverPlaceholder({
+    url: candidate.coverUrl,
+    width: candidate.width,
+    height: candidate.height,
+  });
+
+  const autoApplicable = Boolean(
+    !isBlindIsbnUrl &&
+    !uncertain &&
+    confidence >= 0.85 &&
+    hasValidDimensions &&
+    !isPlaceholder
+  );
+
   return {
     matchScore: clampedScore,
     uncertainMatch: uncertain,
+    confidence: Number(confidence.toFixed(2)),
+    matchedTitle,
+    matchedAuthor,
+    autoApplicable,
   };
 }
 
@@ -680,15 +921,16 @@ export function deduplicateCoverCandidates(
     )
     .map((cand, index) => {
       if (queryContext) {
-        const { matchScore, uncertainMatch } = scoreCoverCandidate(
-          queryContext,
-          cand
-        );
+        const scoredInfo = scoreCoverCandidate(queryContext, cand);
         return {
           cand: {
             ...cand,
-            matchScore: cand.matchScore ?? matchScore,
-            uncertainMatch: cand.uncertainMatch ?? uncertainMatch,
+            matchScore: cand.matchScore ?? scoredInfo.matchScore,
+            uncertainMatch: cand.uncertainMatch ?? scoredInfo.uncertainMatch,
+            confidence: cand.confidence ?? scoredInfo.confidence,
+            matchedTitle: cand.matchedTitle ?? scoredInfo.matchedTitle,
+            matchedAuthor: cand.matchedAuthor ?? scoredInfo.matchedAuthor,
+            autoApplicable: cand.autoApplicable ?? scoredInfo.autoApplicable,
           },
           index,
         };
@@ -746,14 +988,19 @@ export function isUnambiguousCoverMatch(
 ): CoverSearchCandidate | null {
   if (candidates.length === 0) return null;
 
+  // Dá preferência estrita para candidatas marcadas como auto-aplicáveis
+  const autoCandidate = candidates.find((c) => c.autoApplicable === true);
+  if (autoCandidate) {
+    return autoCandidate;
+  }
+
   const queryIsbn = query.isbn ? normalizeToIsbn13(query.isbn) : null;
   if (queryIsbn) {
-    const byIsbn = candidates.find(
-      (c) =>
-        c.isbn &&
-        normalizeToIsbn13(c.isbn) === queryIsbn &&
-        (!query.author?.trim() || doesAuthorMatch(query.author, c.authors))
-    );
+    const byIsbn = candidates.find((c) => {
+      if (!c.isbn || normalizeToIsbn13(c.isbn) !== queryIsbn) return false;
+      const scored = scoreCoverCandidate(query, c);
+      return scored.matchScore > 0 && scored.autoApplicable;
+    });
     if (byIsbn) return byIsbn;
   }
 
@@ -763,6 +1010,9 @@ export function isUnambiguousCoverMatch(
 
   for (const cand of candidates) {
     if (cand.uncertainMatch) continue;
+    const scored = scoreCoverCandidate(query, cand);
+    if (!scored.autoApplicable) continue;
+
     const normCandFull = normalizeCoverText(cand.title);
     const normCandMain = normalizeCoverText(stripBookTitleSubtitle(cand.title));
     const titleMatches =

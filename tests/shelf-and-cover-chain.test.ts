@@ -66,7 +66,8 @@ describe("Lombadas: auto-fit sem reticências, 2 linhas e paleta editorial", () 
     expect(thinVeryLong.wasWordAbbreviated).toBe(true);
 
     const thinNoSubtitleVeryLong = computeFittedSpineTypography({
-      title: "Uma História Muito Longa Sobre Todos Os Livros Perdidos da Biblioteca Imperial",
+      title:
+        "Uma História Muito Longa Sobre Todos Os Livros Perdidos da Biblioteca Imperial",
       authorSurname: "Autor",
       heightPx: 150,
       spineWidthPx: 13,
@@ -90,7 +91,8 @@ describe("Lombadas: auto-fit sem reticências, 2 linhas e paleta editorial", () 
 
   it("preserva cores da capa real e substitui cinza-chumbo por paleta editorial variada sem capa", () => {
     const withCover = resolveEffectiveSpineColor({
-      coverUrl: "https://covers.openlibrary.org/b/id/647501-L.jpg?default=false",
+      coverUrl:
+        "https://covers.openlibrary.org/b/id/647501-L.jpg?default=false",
       rawColor: "#1A1B1A",
       seed: "book-with-cover",
     });
@@ -180,7 +182,9 @@ describe("Cadeia de capas: BrasilAPI -> Google -> Open Library -> Hardcover + Ap
     });
 
     expect(calledUrls).toHaveLength(1);
-    expect(calledUrls[0]).toContain("brasilapi.com.br/api/isbn/v1/9788535931983");
+    expect(calledUrls[0]).toContain(
+      "brasilapi.com.br/api/isbn/v1/9788535931983"
+    );
     expect(res.pageCount).toBe(560);
     expect(res.candidates[0]?.source).toBe("brasilapi");
     expect(res.candidates[0]?.pageCount).toBe(560);
@@ -531,5 +535,80 @@ describe("Cadeia de capas: BrasilAPI -> Google -> Open Library -> Hardcover + Ap
 
     // Como erro de API nunca é cacheado como resultado vazio, uma nova chamada com bypassCache=false não retorna do cache
     resetCoverSearchRuntimeCaches();
+  });
+
+  it("quando a busca por ISBN retorna livro divergente (ex.: Dom Casmurro com ISBN da Odisseia), descarta o candidato do ISBN e executa fallback por título + autor", async () => {
+    const calledUrls: string[] = [];
+
+    const mockFetch: typeof fetch = async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      calledUrls.push(urlStr);
+
+      // BrasilAPI retorna Odisseia de Homero para o ISBN errado
+      if (
+        urlStr.startsWith("https://brasilapi.com.br/api/isbn/v1/9788563560278")
+      ) {
+        return new Response(
+          JSON.stringify({
+            isbn: "9788563560278",
+            title: "Odisseia",
+            authors: ["Homero"],
+            publisher: "Penguin-Companhia",
+            page_count: 624,
+            year: 2011,
+            cover_url:
+              "https://api.mercadoeditorial.org/covers/9788563560278.jpg",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      // Google Books busca por título + autor no fallback
+      if (urlStr.startsWith("https://www.googleapis.com/books/v1/volumes")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: "casmurro-google-id",
+                volumeInfo: {
+                  title: "Dom Casmurro",
+                  authors: ["Machado de Assis"],
+                  pageCount: 400,
+                  imageLinks: {
+                    thumbnail:
+                      "https://books.google.com/books/content?id=casmurro&printsec=frontcover&img=1&zoom=1",
+                  },
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response("Not found", { status: 404 });
+    };
+
+    const res = await searchBookCovers({
+      isbn: "9788563560278", // ISBN da Odisseia
+      title: "Dom Casmurro",
+      author: "Machado de Assis",
+      pauseBetweenCallsMs: 0,
+      fetchImpl: mockFetch,
+      envOverride: {
+        NODE_ENV: "development",
+        ENABLE_APPLE_BOOKS_COVERS: false,
+      },
+    });
+
+    // BrasilAPI foi chamada, mas o candidato da Odisseia foi descartado por incompatibilidade de autor
+    expect(calledUrls.some((u) => u.includes("brasilapi"))).toBe(true);
+    // Como nenhum candidato do ISBN foi auto-aplicável, o fallback por título + autor foi acionado
+    expect(calledUrls.some((u) => u.includes("googleapis.com"))).toBe(true);
+
+    expect(res.candidates.length).toBeGreaterThanOrEqual(1);
+    expect(res.candidates[0]?.title).toBe("Dom Casmurro");
+    expect(res.candidates[0]?.authors).toContain("Machado de Assis");
+    expect(res.candidates.some((c) => c.title === "Odisseia")).toBe(false);
   });
 });

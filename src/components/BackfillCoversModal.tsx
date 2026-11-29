@@ -222,13 +222,17 @@ export function BackfillCoversModal({
           break;
         }
 
-        // Só aplica automático quando a correspondência for inequívoca e fora da demonstração somente leitura
+        // Só aplica automático quando a correspondência for inequívoca, auto-aplicável e fora da demonstração somente leitura
         const unambiguous = isUnambiguousCoverMatch(
           { title: book.title, author: book.author, isbn: book.isbn },
           candidates
         );
 
-        if (unambiguous && !isDemoSession) {
+        const canAutoApply = Boolean(
+          unambiguous && unambiguous.autoApplicable !== false && !isDemoSession
+        );
+
+        if (canAutoApply && unambiguous) {
           const saved = await updateEditionCoverAction({
             editionId: book.editionId,
             coverUrl: unambiguous.coverUrl,

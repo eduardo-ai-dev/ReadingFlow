@@ -23,6 +23,7 @@ import {
   isAcceptableCoverDimensions,
   isDisqualifiedCoverTitle,
   isInvalidCoverPlaceholder,
+  scoreCoverCandidate,
   stripBookTitleSubtitle,
   type CoverProviderAttemptDiagnostic,
   type CoverProviderSource,
@@ -153,6 +154,7 @@ function buildCacheKey(params: {
   hardcoverEnabled: boolean;
 }): string {
   return [
+    "v2",
     params.isbn ?? "",
     params.title.toLowerCase().trim(),
     params.author.toLowerCase().trim(),
@@ -549,6 +551,7 @@ interface BrasilApiIsbnPayload {
 
 async function fetchBrasilApiByIsbn(params: {
   isbn: string;
+  requestedTitle?: string;
   requestedAuthor?: string;
   fetchImpl: typeof fetch;
   customProbe?: (
@@ -665,6 +668,49 @@ async function fetchBrasilApiByIsbn(params: {
     const rejectedByAuthor =
       params.requestedAuthor?.trim() && !authorEval.matches ? 1 : 0;
 
+    // Se o livro tiver título/autor solicitados, valida casamento pelo scoreCoverCandidate:
+    // descarta se o autor divergir completamente ou se o título for incompatível
+    const provisionalCandidate: CoverSearchCandidate = {
+      id: `brasilapi:${params.isbn}`,
+      source: "brasilapi",
+      coverUrl: data.cover_url || "",
+      title,
+      authors,
+      isbn: normalizeToIsbn13(data.isbn ?? params.isbn) ?? params.isbn,
+    };
+
+    const scored = scoreCoverCandidate(
+      {
+        title: params.requestedTitle,
+        author: params.requestedAuthor,
+        isbn: params.isbn,
+      },
+      provisionalCandidate
+    );
+
+    if (
+      scored.matchScore === 0 &&
+      (params.requestedAuthor || params.requestedTitle)
+    ) {
+      return {
+        candidates: [],
+        pageCount,
+        attempt: {
+          provider: "brasilapi",
+          status: "no_results",
+          strategy: "isbn",
+          query: queryLabel,
+          httpStatus: res.status,
+          detail:
+            "Candidato da BrasilAPI descartado por divergência de autor/título",
+          totalResults: 1,
+          candidatesFound: 0,
+          rejectedByAuthor: 1,
+          pageCountFound: pageCount,
+        },
+      };
+    }
+
     if (!data.cover_url) {
       return {
         candidates: [],
@@ -751,6 +797,10 @@ async function fetchBrasilApiByIsbn(params: {
           width,
           height,
           strategy: "isbn",
+          confidence: scored.confidence,
+          matchedTitle: scored.matchedTitle,
+          matchedAuthor: scored.matchedAuthor,
+          autoApplicable: scored.autoApplicable,
         },
       ],
       pageCount,
@@ -857,6 +907,7 @@ async function fetchGoogleCoverCandidates(params: {
   query: string;
   strategy: string;
   langRestrictPt: boolean;
+  requestedTitle?: string;
   requestedAuthor?: string;
   apiKey?: string;
   maxVolumes: number;
@@ -991,8 +1042,29 @@ async function fetchGoogleCoverCandidates(params: {
         !doesAuthorMatch(params.requestedAuthor, authors)
       ) {
         rejectedByAuthor += 1;
-        // Não descartamos a candidata aqui: reduzimos a pontuação no ranqueamento
-        // e marcamos "correspondência incerta" caso o título seja relevante.
+      }
+
+      // Se temos autor/título solicitados, valida casamento pelo scoreCoverCandidate:
+      // se score === 0 (ex.: autor completamente divergente ou derivado não solicitado), descarta da lista
+      if (params.requestedAuthor || params.requestedTitle) {
+        const dummyCand: CoverSearchCandidate = {
+          id: `google:${item.id ?? ""}`,
+          source: "google",
+          coverUrl: "",
+          title: fullTitle,
+          authors,
+        };
+        const scored = scoreCoverCandidate(
+          {
+            title: params.requestedTitle,
+            author: params.requestedAuthor,
+          },
+          dummyCand
+        );
+        if (scored.matchScore === 0) {
+          rejectedByAuthor += 1;
+          continue;
+        }
       }
 
       const volPages = normalizePositivePages(info.pageCount);
@@ -1260,23 +1332,42 @@ async function fetchOpenLibraryByIsbn(params: {
     const probed = await params.probe(item.url, params.signal);
     if (probed.httpStatus) lastHttpStatus = probed.httpStatus;
     if (probed.ok) {
+      const candidateObj: CoverSearchCandidate = {
+        id: item.id,
+        source: "openlibrary",
+        coverUrl: probed.url ?? item.url,
+        title: resolvedTitle,
+        authors: resolvedAuthors,
+        isbn: params.isbn,
+        publisher,
+        publishedYear,
+        pageCount,
+        width: probed.width,
+        height: probed.height,
+        strategy: "isbn",
+      };
+
+      const scored = scoreCoverCandidate(
+        {
+          title: params.title,
+          author: params.author,
+          isbn: params.isbn,
+        },
+        candidateObj
+      );
+
+      // Se o autor ou título divergem completamente (ex.: score 0), descarta da busca por ISBN
+      if (scored.matchScore === 0 && (params.author || params.title)) {
+        continue;
+      }
+
+      candidateObj.confidence = scored.confidence;
+      candidateObj.matchedTitle = scored.matchedTitle;
+      candidateObj.matchedAuthor = scored.matchedAuthor;
+      candidateObj.autoApplicable = scored.autoApplicable;
+
       return {
-        candidates: [
-          {
-            id: item.id,
-            source: "openlibrary",
-            coverUrl: probed.url ?? item.url,
-            title: resolvedTitle,
-            authors: resolvedAuthors,
-            isbn: params.isbn,
-            publisher,
-            publishedYear,
-            pageCount,
-            width: probed.width,
-            height: probed.height,
-            strategy: "isbn",
-          },
-        ],
+        candidates: [candidateObj],
         pageCount,
         attempt: {
           provider: "openlibrary",
@@ -2508,6 +2599,7 @@ export async function searchBookCovers(
         () =>
           fetchBrasilApiByIsbn({
             isbn: normalizedIsbn,
+            requestedTitle: cleanTitle || undefined,
             requestedAuthor: cleanAuthor || undefined,
             fetchImpl,
             customProbe,
@@ -2530,6 +2622,7 @@ export async function searchBookCovers(
               query: `isbn:${normalizedIsbn}`,
               strategy: "isbn",
               langRestrictPt: false,
+              requestedTitle: cleanTitle || undefined,
               requestedAuthor: cleanAuthor || undefined,
               apiKey: env.GOOGLE_BOOKS_API_KEY,
               maxVolumes: 4,
@@ -2606,10 +2699,30 @@ export async function searchBookCovers(
 
     // =========================================================================
     // ESTRATÉGIA 2 — CASCATA POR TÍTULO / AUTOR / SOBRENOME / SÓ TÍTULO:
-    // Google Books (frases entre aspas -> sem operadores sem langRestrict -> só título)
-    // -> Open Library (`search.json`) -> Hardcover
+    // Disparada quando não há ISBN OU quando os resultados da busca por ISBN
+    // retornaram vazios OU quando NENHUM resultado por ISBN é auto-aplicável (ex.: incompatível / incerto).
     // =========================================================================
-    if (cleanTitle && (!normalizedIsbn || collected.length === 0)) {
+    const hasAutoApplicableFromIsbn = Boolean(
+      normalizedIsbn &&
+      collected.length > 0 &&
+      collected.some((c) => {
+        const scored = scoreCoverCandidate(
+          {
+            title: cleanTitle,
+            author: cleanAuthor,
+            isbn: normalizedIsbn,
+          },
+          c
+        );
+        return scored.matchScore > 0 && scored.autoApplicable;
+      })
+    );
+
+    const shouldRunTitleAuthorFallback = Boolean(
+      cleanTitle && (!normalizedIsbn || !hasAutoApplicableFromIsbn)
+    );
+
+    if (shouldRunTitleAuthorFallback) {
       const googlePlans = buildGoogleBooksQueryPlan({
         title: cleanTitle,
         author: cleanAuthor,
@@ -2634,6 +2747,7 @@ export async function searchBookCovers(
               query: plan.query,
               strategy: plan.strategy,
               langRestrictPt: plan.langRestrictPt,
+              requestedTitle: cleanTitle || undefined,
               requestedAuthor: cleanAuthor || undefined,
               apiKey: env.GOOGLE_BOOKS_API_KEY,
               maxVolumes: 8,
