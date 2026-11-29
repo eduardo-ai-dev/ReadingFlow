@@ -1901,7 +1901,7 @@ export async function deleteMyAccountAction(rawInput: {
   return {
     ok: true,
     retentionNotice:
-      "Conta e acervo removidos imediatamente. Cópias de segurança criptografadas expiram em até 30 dias.",
+      "Conta e acervo removidos imediatamente. Pontos internos de restauração (Cloudflare D1 Time Travel) expiram em até 7 dias.",
   };
 }
 
