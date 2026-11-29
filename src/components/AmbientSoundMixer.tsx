@@ -38,6 +38,7 @@ import {
 } from "@/features/reading/ambient-catalog";
 import { ambientAudioEngine } from "@/lib/audio/ambient-engine";
 import { updateAmbientPreferencesAction } from "@/features/auth/actions";
+import { AmbientAudioCredits } from "@/components/AmbientAudioCredits";
 
 function renderSoundIcon(icon: AmbientSoundIconKey) {
   const cls = "h-3.5 w-3.5 shrink-0";
@@ -599,6 +600,9 @@ export function AmbientSoundMixer({
         />
         <span>Continuar som em outras telas</span>
       </label>
+
+      {/* Créditos e licenças Creative Commons (CC BY / CC BY-SA) visíveis na UI */}
+      <AmbientAudioCredits variant="compact" />
     </div>
   );
 }

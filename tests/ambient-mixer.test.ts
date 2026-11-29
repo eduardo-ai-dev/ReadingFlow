@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   AMBIENT_PRESETS,
@@ -10,6 +12,7 @@ import {
   normalizeAmbientPreferences,
   toggleAmbientLayer,
 } from "@/features/reading/ambient-catalog";
+import { AmbientAudioCredits } from "@/components/AmbientAudioCredits";
 import { synthesizeNoiseBuffer } from "@/lib/audio/ambient-engine";
 
 describe("Mixer de sons ambiente — catálogo, regras, presets e licenças", () => {
@@ -145,6 +148,55 @@ describe("Mixer de sons ambiente — catálogo, regras, presets e licenças", ()
       }
       expect(maxAbs).toBeGreaterThan(0.01);
       expect(maxAbs).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("expõe créditos CC BY e CC BY-SA com autor, licença, origem e nota de adaptação na UI (A-21)", () => {
+    const fileSounds = AMBIENT_SOUNDS.filter((s) => s.kind === "file");
+    const attributionSounds = fileSounds.filter(
+      (s) => s.credit.requiresAttribution
+    );
+
+    expect(attributionSounds.map((s) => s.id)).toEqual(
+      expect.arrayContaining(["lareira", "floresta", "noite-grilos"])
+    );
+
+    for (const sound of attributionSounds) {
+      expect(sound.credit.author.length).toBeGreaterThan(2);
+      expect(sound.credit.licenseUrl).toMatch(
+        /^https:\/\/creativecommons\.org/
+      );
+      expect(sound.credit.sourceUrl).toMatch(
+        /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/
+      );
+      expect(sound.credit.modificationsNote).toBeTruthy();
+    }
+
+    const compactHtml = renderToStaticMarkup(
+      React.createElement(AmbientAudioCredits, { variant: "compact" })
+    );
+    const fullHtml = renderToStaticMarkup(
+      React.createElement(AmbientAudioCredits, { variant: "full" })
+    );
+
+    for (const html of [compactHtml, fullHtml]) {
+      expect(html).toContain("Work With Sounds / La Fonderie");
+      expect(html).toContain("CC BY 4.0");
+      expect(html).toContain("https://creativecommons.org/licenses/by/4.0/");
+      expect(html).toContain("Robert EA Harvey");
+      expect(html).toContain("CC BY-SA 4.0");
+      expect(html).toContain("https://creativecommons.org/licenses/by-sa/4.0/");
+      expect(html).toContain("Hassocks5489");
+      expect(html).toContain("CC BY-SA 3.0");
+      expect(html).toContain("https://creativecommons.org/licenses/by-sa/3.0/");
+      expect(html).toContain("commons.wikimedia.org");
+    }
+
+    expect(compactHtml).toContain("/ajuda#creditos-audio");
+    // A versão completa em /ajuda lista todos os 9 arquivos gravados
+    for (const sound of fileSounds) {
+      expect(fullHtml).toContain(sound.credit.author);
+      expect(fullHtml).toContain(sound.credit.sourceTitle);
     }
   });
 });

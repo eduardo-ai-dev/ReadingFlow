@@ -28,6 +28,23 @@ export type AmbientSoundIconKey =
   | "waves-pink"
   | "waves-brown";
 
+export interface AmbientSoundCredit {
+  author: string;
+  license:
+    | "Public domain"
+    | "CC0 1.0"
+    | "CC BY 4.0"
+    | "CC BY-SA 4.0"
+    | "CC BY-SA 3.0"
+    | "Domínio público (síntese local)";
+  licenseUrl?: string;
+  sourceTitle: string;
+  sourceUrl?: string;
+  requiresAttribution: boolean;
+  /** Nota exigida por CC BY / CC BY-SA quando o trecho foi recortado/normalizado para loop. */
+  modificationsNote?: string;
+}
+
 export interface AmbientSoundSpec {
   id: AmbientSoundId;
   label: string;
@@ -38,6 +55,7 @@ export interface AmbientSoundSpec {
   /** Caminho público em `public/audio/ambient/` para sons de arquivo. */
   src?: string;
   defaultVolume: number;
+  credit: AmbientSoundCredit;
 }
 
 export interface AmbientPreset {
@@ -74,6 +92,14 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "cloud-rain",
     src: "/audio/ambient/chuva-suave.m4a",
     defaultVolume: 0.7,
+    credit: {
+      author: "cori",
+      license: "Public domain",
+      sourceTitle: "File:Rain against the window.ogg",
+      sourceUrl:
+        "https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg",
+      requiresAttribution: false,
+    },
   },
   {
     id: "tempestade",
@@ -84,6 +110,14 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "cloud-lightning",
     src: "/audio/ambient/tempestade.m4a",
     defaultVolume: 0.65,
+    credit: {
+      author: "ezwa",
+      license: "Public domain",
+      sourceTitle: "File:Rain and thunder (1).ogg",
+      sourceUrl:
+        "https://commons.wikimedia.org/wiki/File:Rain_and_thunder_(1).ogg",
+      requiresAttribution: false,
+    },
   },
   {
     id: "lareira",
@@ -94,6 +128,17 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "flame",
     src: "/audio/ambient/lareira.m4a",
     defaultVolume: 0.7,
+    credit: {
+      author: "Work With Sounds / La Fonderie",
+      license: "CC BY 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+      sourceTitle: "File:WWS Fireoftheforge.ogg",
+      sourceUrl:
+        "https://commons.wikimedia.org/wiki/File:WWS_Fireoftheforge.ogg",
+      requiresAttribution: true,
+      modificationsNote:
+        "Trecho recortado e convertido para loop contínuo (34 s, mono AAC/M4A ~96 kbps com crossfade de 2,5 s).",
+    },
   },
   {
     id: "biblioteca",
@@ -104,6 +149,14 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "library",
     src: "/audio/ambient/biblioteca.m4a",
     defaultVolume: 0.65,
+    credit: {
+      author: "rcrossley",
+      license: "Public domain",
+      sourceTitle: "File:Ambient classroom mono.ogg",
+      sourceUrl:
+        "https://commons.wikimedia.org/wiki/File:Ambient_classroom_mono.ogg",
+      requiresAttribution: false,
+    },
   },
   {
     id: "cafeteria",
@@ -114,6 +167,14 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "coffee",
     src: "/audio/ambient/cafeteria.m4a",
     defaultVolume: 0.6,
+    credit: {
+      author: "stephan",
+      license: "Public domain",
+      sourceTitle: "File:Restaurant ambience.ogg",
+      sourceUrl:
+        "https://commons.wikimedia.org/wiki/File:Restaurant_ambience.ogg",
+      requiresAttribution: false,
+    },
   },
   {
     id: "floresta",
@@ -124,6 +185,17 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "trees",
     src: "/audio/ambient/floresta.m4a",
     defaultVolume: 0.6,
+    credit: {
+      author: "Robert EA Harvey",
+      license: "CC BY-SA 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+      sourceTitle: "File:Bourne Woods Birdsong 2020-04-27 0751.mp3",
+      sourceUrl:
+        "https://commons.wikimedia.org/wiki/File:Bourne_Woods_Birdsong_2020-04-27_0751.mp3",
+      requiresAttribution: true,
+      modificationsNote:
+        "Trecho recortado e convertido para loop contínuo (38 s, mono AAC/M4A ~96 kbps com crossfade de 2,5 s), redistribuído sob a mesma licença CC BY-SA 4.0.",
+    },
   },
   {
     id: "ondas-mar",
@@ -134,6 +206,15 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "waves",
     src: "/audio/ambient/ondas-mar.m4a",
     defaultVolume: 0.65,
+    credit: {
+      author: "Jarrod stanley",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      sourceTitle: "File:Ocean Waves on a Tropical Beach.ogg",
+      sourceUrl:
+        "https://commons.wikimedia.org/wiki/File:Ocean_Waves_on_a_Tropical_Beach.ogg",
+      requiresAttribution: false,
+    },
   },
   {
     id: "vento",
@@ -144,6 +225,14 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "wind",
     src: "/audio/ambient/vento.m4a",
     defaultVolume: 0.5,
+    credit: {
+      author: "Tvabutzku1234",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      sourceTitle: "File:Howling wind.ogg",
+      sourceUrl: "https://commons.wikimedia.org/wiki/File:Howling_wind.ogg",
+      requiresAttribution: false,
+    },
   },
   {
     id: "noite-grilos",
@@ -154,6 +243,16 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     icon: "moon",
     src: "/audio/ambient/noite-grilos.m4a",
     defaultVolume: 0.55,
+    credit: {
+      author: "Hassocks5489 (English Wikipedia)",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+      sourceTitle: "File:Cricket.ogg",
+      sourceUrl: "https://commons.wikimedia.org/wiki/File:Cricket.ogg",
+      requiresAttribution: true,
+      modificationsNote:
+        "Trecho recortado e convertido para loop contínuo (36 s, mono AAC/M4A ~96 kbps com crossfade de 2,5 s), redistribuído sob a mesma licença CC BY-SA 3.0.",
+    },
   },
   {
     id: "ruido-branco",
@@ -163,6 +262,12 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     kind: "noise",
     icon: "radio",
     defaultVolume: 0.3,
+    credit: {
+      author: "ReadingFlow (Web Audio API)",
+      license: "Domínio público (síntese local)",
+      sourceTitle: "Síntese local via AudioBuffer",
+      requiresAttribution: false,
+    },
   },
   {
     id: "ruido-rosa",
@@ -172,6 +277,12 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     kind: "noise",
     icon: "waves-pink",
     defaultVolume: 0.4,
+    credit: {
+      author: "ReadingFlow (filtro Paul Kellet via Web Audio API)",
+      license: "Domínio público (síntese local)",
+      sourceTitle: "Síntese local via AudioBuffer",
+      requiresAttribution: false,
+    },
   },
   {
     id: "ruido-marrom",
@@ -181,6 +292,12 @@ export const AMBIENT_SOUNDS: readonly AmbientSoundSpec[] = [
     kind: "noise",
     icon: "waves-brown",
     defaultVolume: 0.45,
+    credit: {
+      author: "ReadingFlow (Web Audio API)",
+      license: "Domínio público (síntese local)",
+      sourceTitle: "Síntese local via AudioBuffer",
+      requiresAttribution: false,
+    },
   },
 ] as const;
 

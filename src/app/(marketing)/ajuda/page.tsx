@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { isLocalAuthEnabled } from "@/lib/auth-mode";
 import { MarketingFooter } from "@/components/MarketingFooter";
+import { AmbientAudioCredits } from "@/components/AmbientAudioCredits";
 
 export const metadata: Metadata = {
   title: "Ajuda e Perguntas Frequentes",
@@ -57,6 +58,18 @@ export default function HelpPage() {
               uma exportação integral em JSON ou CSV, garantindo total
               portabilidade, segurança e conformidade com a LGPD.
             </p>
+          </section>
+
+          <section
+            id="creditos-audio"
+            className="scroll-mt-24 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+          >
+            <h2 className="font-serif text-lg font-semibold text-[var(--text-heading)]">
+              Créditos e licenças dos sons ambiente
+            </h2>
+            <div className="mt-3">
+              <AmbientAudioCredits variant="full" />
+            </div>
           </section>
         </div>
 
