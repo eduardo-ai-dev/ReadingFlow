@@ -48,7 +48,8 @@ export const LANDING_PREVIEW_SHELVES: Record<
       coverUrl: "/landing/covers/dom-casmurro.webp",
       coverWidth: 128,
       coverHeight: 192,
-      coverLicenseNote: "1ª edição (1899) · Domínio Público · Wikimedia Commons",
+      coverLicenseNote:
+        "1ª edição (1899) · Domínio Público · Wikimedia Commons",
       spineColor: SPINE_COLOR_1,
       seed: "landing-dom-casmurro-1899",
       currentPage: 184,
@@ -64,7 +65,8 @@ export const LANDING_PREVIEW_SHELVES: Record<
       coverUrl: "/landing/covers/memorias-postumas-bras-cubas.webp",
       coverWidth: 128,
       coverHeight: 192,
-      coverLicenseNote: "1ª edição (1881) · Domínio Público · Wikimedia Commons",
+      coverLicenseNote:
+        "1ª edição (1881) · Domínio Público · Wikimedia Commons",
       spineColor: SPINE_COLOR_2,
       seed: "landing-bras-cubas-1881",
     },
@@ -78,7 +80,8 @@ export const LANDING_PREVIEW_SHELVES: Record<
       coverUrl: "/landing/covers/iracema.webp",
       coverWidth: 128,
       coverHeight: 192,
-      coverLicenseNote: "1ª edição (1865) · Domínio Público · Wikimedia Commons",
+      coverLicenseNote:
+        "1ª edição (1865) · Domínio Público · Wikimedia Commons",
       spineColor: SPINE_COLOR_3,
       seed: "landing-iracema-1865",
     },

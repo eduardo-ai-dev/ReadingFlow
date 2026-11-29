@@ -12,11 +12,7 @@ import {
 } from "@/features/catalog/search-types";
 
 export type BookSearchStatus =
-  | "idle"
-  | "loading"
-  | "success"
-  | "empty"
-  | "error";
+  "idle" | "loading" | "success" | "empty" | "error";
 
 interface SettledSearch {
   query: string;

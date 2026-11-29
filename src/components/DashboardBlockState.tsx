@@ -38,7 +38,9 @@ export function DashboardBlockError({
           className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rf-status-error)]"
           aria-hidden="true"
         />
-        <p className="rf-type-body text-[var(--rf-text-secondary)]">{message}</p>
+        <p className="rf-type-body text-[var(--rf-text-secondary)]">
+          {message}
+        </p>
       </div>
 
       <div>

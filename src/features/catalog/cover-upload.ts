@@ -14,8 +14,7 @@ import {
 } from "@/features/catalog/cover-rules";
 
 export type CoverUploadResult =
-  | { ok: true; dataUrl: string }
-  | { ok: false; error: string };
+  { ok: true; dataUrl: string } | { ok: false; error: string };
 
 const QUALITY_STEPS = [0.85, 0.72, 0.58, 0.45] as const;
 const LINEN_FILL = "#F4EFE6";
@@ -124,7 +123,8 @@ export async function processCoverFile(file: File): Promise<CoverUploadResult> {
     if (!dataUrl) {
       return {
         ok: false,
-        error: "A imagem continua grande demais após a compressão. Escolha outra.",
+        error:
+          "A imagem continua grande demais após a compressão. Escolha outra.",
       };
     }
     return { ok: true, dataUrl };

@@ -150,7 +150,11 @@ export default function DevThemesPage() {
         <ThemeSwitcher />
 
         {/* 1. Piloto: Button */}
-        <Card as="section" aria-labelledby="pilot-buttons-heading" className="space-y-5">
+        <Card
+          as="section"
+          aria-labelledby="pilot-buttons-heading"
+          className="space-y-5"
+        >
           <div className="border-b border-[var(--rf-divider)] pb-3">
             <p className="rf-type-label text-[var(--rf-text-accent-secondary)]">
               Piloto 01 · Button
@@ -189,7 +193,11 @@ export default function DevThemesPage() {
         </Card>
 
         {/* 2. Piloto: FilterChip */}
-        <Card as="section" aria-labelledby="pilot-chips-heading" className="space-y-5">
+        <Card
+          as="section"
+          aria-labelledby="pilot-chips-heading"
+          className="space-y-5"
+        >
           <div className="border-b border-[var(--rf-divider)] pb-3">
             <p className="rf-type-label text-[var(--rf-text-accent-secondary)]">
               Piloto 02 · FilterChip
@@ -294,7 +302,11 @@ export default function DevThemesPage() {
 
         {/* 4. Paletas de gráficos (6 categóricas + escala sequencial do calendário) */}
         <div className="grid gap-6 lg:grid-cols-2">
-          <Card as="section" aria-labelledby="chart-cat-heading" className="space-y-4">
+          <Card
+            as="section"
+            aria-labelledby="chart-cat-heading"
+            className="space-y-4"
+          >
             <div className="border-b border-[var(--rf-divider)] pb-3">
               <p className="rf-type-label text-[var(--rf-text-accent-secondary)]">
                 Paleta de Gráficos · Categórica
@@ -337,7 +349,11 @@ export default function DevThemesPage() {
             </div>
           </Card>
 
-          <Card as="section" aria-labelledby="chart-seq-heading" className="space-y-4">
+          <Card
+            as="section"
+            aria-labelledby="chart-seq-heading"
+            className="space-y-4"
+          >
             <div className="border-b border-[var(--rf-divider)] pb-3">
               <p className="rf-type-label text-[var(--rf-text-accent-secondary)]">
                 Paleta de Gráficos · Sequencial

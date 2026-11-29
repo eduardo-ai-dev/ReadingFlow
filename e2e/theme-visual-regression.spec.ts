@@ -32,12 +32,17 @@ test.describe("Sistema de Temas (Fases 1–3) — 4 temas curados, sem flash e r
 
     // 4 cards de tema visíveis sem opções avançadas
     for (const theme of FOUR_THEMES) {
-      await expect(page.locator(`[data-theme-card="${theme.id}"]`)).toBeVisible();
+      await expect(
+        page.locator(`[data-theme-card="${theme.id}"]`)
+      ).toBeVisible();
     }
 
     // Troca instantânea para Escandinavo (navegação clara + títulos sans)
     await page.locator('[data-theme-card="escandinavo"]').click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "escandinavo");
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-theme",
+      "escandinavo"
+    );
     const escNavBg = await page
       .locator("header")
       .first()
@@ -55,7 +60,9 @@ test.describe("Sistema de Temas (Fases 1–3) — 4 temas curados, sem flash e r
     await expect(page.locator("html")).toHaveAttribute("data-theme", "caderno");
 
     expect(pageErrors).toEqual([]);
-    expect(consoleErrors.filter((e) => /hydration|mismatch/i.test(e))).toEqual([]);
+    expect(consoleErrors.filter((e) => /hydration|mismatch/i.test(e))).toEqual(
+      []
+    );
   });
 
   test("captura e valida as 4 telas de referência (painel, estante-3d, explorar, evolucao) nos 4 temas em 1440px e 390px", async ({
@@ -140,6 +147,8 @@ test.describe("Sistema de Temas (Fases 1–3) — 4 temas curados, sem flash e r
     }
 
     expect(pageErrors).toEqual([]);
-    expect(consoleErrors.filter((e) => /hydration|mismatch/i.test(e))).toEqual([]);
+    expect(consoleErrors.filter((e) => /hydration|mismatch/i.test(e))).toEqual(
+      []
+    );
   });
 });

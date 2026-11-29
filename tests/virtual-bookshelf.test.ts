@@ -129,7 +129,9 @@ describe("VirtualBookshelf — agrupamento dinâmico por gênero e contraste 3D"
 
   it("unifica taxonomias de gênero entre alas literárias e agrupa prateleiras esparsas em Miscelânea", () => {
     expect(resolveCanonicalGenre("Horror").label).toBe("Terror");
-    expect(resolveCanonicalGenre("Clássicos").label).toBe("Clássico Brasileiro");
+    expect(resolveCanonicalGenre("Clássicos").label).toBe(
+      "Clássico Brasileiro"
+    );
     expect(resolveCanonicalGenre("Brasiliana").label).toBe(
       "Literatura Brasileira"
     );
@@ -253,7 +255,9 @@ describe("VirtualBookshelf — agrupamento dinâmico por gênero e contraste 3D"
     expect(mediumPaperback.spineWidthPx).toBeLessThanOrEqual(30);
     expect(thickHardcover.spineWidthPx).toBeGreaterThanOrEqual(54);
     expect(thickHardcover.spineWidthPx).toBeLessThanOrEqual(56);
-    expect(sameSeedLong.heightPx).toBe(Math.min(215, sameSeedShort.heightPx + 12));
+    expect(sameSeedLong.heightPx).toBe(
+      Math.min(215, sameSeedShort.heightPx + 12)
+    );
   });
 
   it("empacota 28 livros em prateleiras de continuação pela soma das larguras (SSR-safe)", () => {

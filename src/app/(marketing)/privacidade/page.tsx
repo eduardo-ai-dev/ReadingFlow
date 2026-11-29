@@ -19,8 +19,8 @@ export default function PrivacyPage() {
               1. Privacidade máxima por padrão
             </h2>
             <p className="mt-1.5 text-[var(--text-muted)]">
-              Toda conta nasce 100% privada. Não há perfil público, feed social ou
-              compartilhamento de histórico de leitura com terceiros ou
+              Toda conta nasce 100% privada. Não há perfil público, feed social
+              ou compartilhamento de histórico de leitura com terceiros ou
               anunciantes.
             </p>
           </section>
@@ -31,9 +31,9 @@ export default function PrivacyPage() {
             </h2>
             <p className="mt-1.5 text-[var(--text-muted)]">
               Coletamos apenas o necessário para operar sua biblioteca: nome de
-              exibição, endereço de e-mail para autenticação, preferências de fuso
-              horário/tema e os registros bibliográficos que você cadastra ou
-              importa.
+              exibição, endereço de e-mail para autenticação, preferências de
+              fuso horário/tema e os registros bibliográficos que você cadastra
+              ou importa.
             </p>
           </section>
 
@@ -42,10 +42,10 @@ export default function PrivacyPage() {
               3. Direitos do titular (Art. 18 da LGPD)
             </h2>
             <p className="mt-1.5 text-[var(--text-muted)]">
-              Na página de Configurações, você exerce diretamente a portabilidade
-              (exportação em JSON reimportável e planilha CSV segura) e a
-              eliminação imediata da conta e do acervo. Cópias de segurança
-              criptografadas expiram em até 30 dias.
+              Na página de Configurações, você exerce diretamente a
+              portabilidade (exportação em JSON reimportável e planilha CSV
+              segura) e a eliminação imediata da conta e do acervo. Cópias de
+              segurança criptografadas expiram em até 30 dias.
             </p>
           </section>
         </div>

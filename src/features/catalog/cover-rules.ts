@@ -96,7 +96,8 @@ export function toMaxResGoogleCoverUrl(
 ): string | undefined {
   try {
     const parsed = new URL(url);
-    if (!GOOGLE_COVER_HOSTS.has(parsed.hostname.toLowerCase())) return undefined;
+    if (!GOOGLE_COVER_HOSTS.has(parsed.hostname.toLowerCase()))
+      return undefined;
     const current = parsed.searchParams.get("zoom");
     if (current === String(targetZoom)) return undefined;
     parsed.searchParams.set("zoom", String(targetZoom));

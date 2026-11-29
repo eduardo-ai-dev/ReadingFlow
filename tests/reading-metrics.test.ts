@@ -188,11 +188,23 @@ describe("reading-metrics single source of truth", () => {
     const ledgerSingle = new Map([
       [
         "2026-10-12",
-        { ymd: "2026-10-12", pages: 120, seconds: 0, sessionsCount: 1, sessions: [] },
+        {
+          ymd: "2026-10-12",
+          pages: 120,
+          seconds: 0,
+          sessionsCount: 1,
+          sessions: [],
+        },
       ],
       [
         "2026-11-05",
-        { ymd: "2026-11-05", pages: 90, seconds: 0, sessionsCount: 1, sessions: [] },
+        {
+          ymd: "2026-11-05",
+          pages: 90,
+          seconds: 0,
+          sessionsCount: 1,
+          sessions: [],
+        },
       ],
     ]);
     expect(
@@ -206,15 +218,33 @@ describe("reading-metrics single source of truth", () => {
     const ledgerTwoComplete = new Map([
       [
         "2026-09-15",
-        { ymd: "2026-09-15", pages: 200, seconds: 0, sessionsCount: 2, sessions: [] },
+        {
+          ymd: "2026-09-15",
+          pages: 200,
+          seconds: 0,
+          sessionsCount: 2,
+          sessions: [],
+        },
       ],
       [
         "2026-10-18",
-        { ymd: "2026-10-18", pages: 250, seconds: 0, sessionsCount: 3, sessions: [] },
+        {
+          ymd: "2026-10-18",
+          pages: 250,
+          seconds: 0,
+          sessionsCount: 3,
+          sessions: [],
+        },
       ],
       [
         "2026-11-10",
-        { ymd: "2026-11-10", pages: 100, seconds: 0, sessionsCount: 1, sessions: [] },
+        {
+          ymd: "2026-11-10",
+          pages: 100,
+          seconds: 0,
+          sessionsCount: 1,
+          sessions: [],
+        },
       ],
     ]);
 

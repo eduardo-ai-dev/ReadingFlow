@@ -100,7 +100,10 @@ export function playLampPullSound(turningOn: boolean) {
     const gain1 = ctx.createGain();
     osc1.type = "triangle";
     osc1.frequency.setValueAtTime(turningOn ? 1150 : 920, now);
-    osc1.frequency.exponentialRampToValueAtTime(turningOn ? 420 : 310, now + 0.032);
+    osc1.frequency.exponentialRampToValueAtTime(
+      turningOn ? 420 : 310,
+      now + 0.032
+    );
 
     gain1.gain.setValueAtTime(0.001, now);
     gain1.gain.linearRampToValueAtTime(0.14, now + 0.004);
@@ -116,7 +119,10 @@ export function playLampPullSound(turningOn: boolean) {
     const gain2 = ctx.createGain();
     osc2.type = "sine";
     osc2.frequency.setValueAtTime(turningOn ? 1680 : 1240, now + 0.045);
-    osc2.frequency.exponentialRampToValueAtTime(turningOn ? 680 : 480, now + 0.085);
+    osc2.frequency.exponentialRampToValueAtTime(
+      turningOn ? 680 : 480,
+      now + 0.085
+    );
 
     gain2.gain.setValueAtTime(0.001, now + 0.045);
     gain2.gain.linearRampToValueAtTime(0.09, now + 0.05);
@@ -216,4 +222,3 @@ function playSoftTickSound() {
     osc.stop(now + 0.032);
   } catch {}
 }
-

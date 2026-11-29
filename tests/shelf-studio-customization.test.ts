@@ -57,7 +57,10 @@ describe("Estúdio de Personalização da Estante — Presets e Migração", () 
     const migrated = parsePersistedShelfLayout(legacyRaw);
 
     expect(migrated.shelfOrder).toEqual(["ficcao", "classicos"]);
-    expect(migrated.bookShelfMap).toEqual({ "b-1": "ficcao", "b-2": "classicos" });
+    expect(migrated.bookShelfMap).toEqual({
+      "b-1": "ficcao",
+      "b-2": "classicos",
+    });
     expect(migrated.bookColorOverrides).toEqual({ "b-2": "#722F3E" });
     expect(migrated.bookDisplayModes?.["b-1"]).toBe("capa_frente");
     expect(migrated.themeConfig?.presetId).toBe("bordo");
@@ -72,7 +75,8 @@ describe("Estúdio de Personalização da Estante — Presets e Migração", () 
       migrateLegacyShelfThemeConfig({ shelfMaterial: "classic-wood" }).presetId
     ).toBe("classica");
     expect(
-      migrateLegacyShelfThemeConfig({ shelfMaterial: "minimal-modern" }).presetId
+      migrateLegacyShelfThemeConfig({ shelfMaterial: "minimal-modern" })
+        .presetId
     ).toBe("minimalista");
     expect(
       migrateLegacyShelfThemeConfig({ shelfMaterial: "editorial-bordeaux" })

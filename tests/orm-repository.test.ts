@@ -186,7 +186,9 @@ describe("Drizzle ORM Repository (Consultas Parametrizadas sem Concatenação)",
     });
 
     const reviews = await ormGetReviews(testUserId);
-    expect(reviews.some((r) => r.workId === "work-sample" && r.rating === 4.5)).toBe(true);
+    expect(
+      reviews.some((r) => r.workId === "work-sample" && r.rating === 4.5)
+    ).toBe(true);
 
     // Metas (Goals)
     const goalId = `goal-${Date.now()}`;
@@ -233,4 +235,3 @@ describe("Drizzle ORM Repository (Consultas Parametrizadas sem Concatenação)",
     expect(userAfterDelete).toBeNull();
   });
 });
-

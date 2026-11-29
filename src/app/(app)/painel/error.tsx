@@ -19,7 +19,9 @@ export default function DashboardError({
         >
           <AlertCircle className="h-5 w-5" />
         </div>
-        <p className="rf-type-label text-[var(--rf-text-accent-secondary)]">Mesa de Leitura</p>
+        <p className="rf-type-label text-[var(--rf-text-accent-secondary)]">
+          Mesa de Leitura
+        </p>
         <h1 className="rf-type-section-title mt-1">
           Não foi possível carregar seu painel
         </h1>

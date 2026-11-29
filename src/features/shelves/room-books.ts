@@ -537,4 +537,3 @@ export const ROOM_BOOKS: readonly RoomBook[] = [
       "A cólera funesta de Aquiles diante das muralhas de Troia, o duelo com Heitor e o encontro noturno inesquecível com o velho rei Príamo.",
   },
 ] as const;
-

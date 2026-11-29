@@ -18,8 +18,9 @@ export default function TermsPage() {
             <h2 className="font-serif text-xl font-semibold">1. Objeto</h2>
             <p className="mt-1.5 text-[var(--text-muted)]">
               O ReadingFlow é uma aplicação de organização de biblioteca pessoal
-              digital (livros físicos, e-books e audiobooks), de uso estritamente
-              individual e privado, sem funcionalidades de rede social.
+              digital (livros físicos, e-books e audiobooks), de uso
+              estritamente individual e privado, sem funcionalidades de rede
+              social.
             </p>
           </section>
 
@@ -28,9 +29,10 @@ export default function TermsPage() {
               2. Idade mínima e cadastro
             </h2>
             <p className="mt-1.5 text-[var(--text-muted)]">
-              Para criar uma conta no Release R0, a pessoa usuária declara possuir
-              ao menos 16 anos completos, em conformidade com a LGPD (Lei nº
-              13.709/2018) e o Estatuto Digital da Criança e do Adolescente.
+              Para criar uma conta no Release R0, a pessoa usuária declara
+              possuir ao menos 16 anos completos, em conformidade com a LGPD
+              (Lei nº 13.709/2018) e o Estatuto Digital da Criança e do
+              Adolescente.
             </p>
           </section>
 

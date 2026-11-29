@@ -71,7 +71,8 @@ export function rfButtonClassName({
 }
 
 export interface ButtonProps
-  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className">,
+  extends
+    Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className">,
     RfButtonStyleOptions {
   href?: string;
   children: ReactNode;

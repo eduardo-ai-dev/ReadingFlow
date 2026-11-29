@@ -47,4 +47,3 @@ describe("ROOM_BOOKS — Estante interativa do quarto noturno", () => {
     }
   });
 });
-

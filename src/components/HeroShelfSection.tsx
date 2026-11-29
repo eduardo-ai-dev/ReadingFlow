@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 import type { BookFormat, ProgressUnit, ReadingStatus } from "@/lib/domain";
 import { coverColor, extractAuthorSurname } from "@/lib/cover-color";
 import { useShelfParallax } from "@/lib/useShelfParallax";
@@ -144,13 +150,14 @@ export function HeroShelfSection({
         progressTotal: selectedBook.progressTotal,
         progressPercent: selectedBook.progressPercent ?? 0,
         rating: selectedBook.rating,
-        href: selectedBook.workId ? `/livros/${selectedBook.workId}` : undefined,
+        href: selectedBook.workId
+          ? `/livros/${selectedBook.workId}`
+          : undefined,
       }
     : null;
 
   const renderGhostSlot = (slotKey: string, presetIdx: number) => {
-    const preset =
-      HERO_GHOST_PRESETS[presetIdx % HERO_GHOST_PRESETS.length]!;
+    const preset = HERO_GHOST_PRESETS[presetIdx % HERO_GHOST_PRESETS.length]!;
     return (
       <Link
         key={slotKey}
@@ -230,7 +237,9 @@ export function HeroShelfSection({
                   isSelected={selectedId === book.id}
                   onActivate={() => {
                     setFocusedIndex(idx);
-                    setSelectedId((curr) => (curr === book.id ? null : book.id));
+                    setSelectedId((curr) =>
+                      curr === book.id ? null : book.id
+                    );
                   }}
                 />
               );
@@ -249,7 +258,9 @@ export function HeroShelfSection({
         <div className={styles.plank} aria-hidden="true" />
 
         <div className="sr-only" aria-live="polite">
-          {selectedBook ? `${selectedBook.title} selecionado na prateleira` : ""}
+          {selectedBook
+            ? `${selectedBook.title} selecionado na prateleira`
+            : ""}
         </div>
       </div>
 

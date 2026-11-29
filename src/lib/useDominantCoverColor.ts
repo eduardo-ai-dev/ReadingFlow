@@ -28,7 +28,11 @@ export function useDominantCoverColor(
     // para nunca gerar erros de CORS no console do navegador.
     const isSameOrigin =
       coverUrl.startsWith("/") || coverUrl.startsWith(window.location.origin);
-    if (!coverUrl.startsWith("data:") && !coverUrl.startsWith("blob:") && !isSameOrigin) {
+    if (
+      !coverUrl.startsWith("data:") &&
+      !coverUrl.startsWith("blob:") &&
+      !isSameOrigin
+    ) {
       return;
     }
 

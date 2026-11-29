@@ -40,7 +40,9 @@ export function ExplorarWishlistSectionClient({
     setMovingWishId(item.wishId);
     startTransition(async () => {
       try {
-        const res = await startReadingFromWishlistAction({ wishId: item.wishId });
+        const res = await startReadingFromWishlistAction({
+          wishId: item.wishId,
+        });
         if (!res.ok) {
           setFeedback({ tone: "error", text: res.error });
           return;
@@ -85,7 +87,9 @@ export function ExplorarWishlistSectionClient({
           </h2>
 
           <p className="font-sans text-sm leading-relaxed text-[var(--rf-text-on-contrast)] opacity-90">
-            Organize suas próximas aquisições por prioridade, acompanhe preços-alvo e mova qualquer título diretamente para sua cabeceira com um clique.
+            Organize suas próximas aquisições por prioridade, acompanhe
+            preços-alvo e mova qualquer título diretamente para sua cabeceira
+            com um clique.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -173,7 +177,8 @@ export function ExplorarWishlistSectionClient({
           </div>
         ) : (
           <div className="rounded-[var(--rf-radius-lg)] border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast)] p-4 text-xs text-[var(--rf-text-on-contrast)] opacity-90">
-            Sua lista de desejos está livre no momento. Explore gêneros ou cadastre títulos futuros.
+            Sua lista de desejos está livre no momento. Explore gêneros ou
+            cadastre títulos futuros.
           </div>
         )}
       </div>

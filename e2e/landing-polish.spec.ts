@@ -68,7 +68,10 @@ test.describe("Landing polish — capas reais, cabeçalho de sessão, CTAs, ânc
       { label: "Funcionalidades", heading: /Projetado para Cada Momento/i },
       { label: "FAQ", heading: /Perguntas & Respostas/i },
     ]) {
-      await header.getByRole("link", { name: new RegExp(anchor.label, "i") }).first().click();
+      await header
+        .getByRole("link", { name: new RegExp(anchor.label, "i") })
+        .first()
+        .click();
       await page.waitForTimeout(350);
       const headingBox = await page
         .getByRole("heading", { name: anchor.heading })
@@ -87,20 +90,32 @@ test.describe("Landing polish — capas reais, cabeçalho de sessão, CTAs, ânc
     // Alinhamento dos 3 cards de funcionalidades
     const cardParagraphYs = await page
       .locator("#funcionalidades h3 + p")
-      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y)));
+      .evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().y))
+      );
     expect(cardParagraphYs).toHaveLength(3);
-    expect(Math.abs(cardParagraphYs[0]! - cardParagraphYs[1]!)).toBeLessThanOrEqual(2);
-    expect(Math.abs(cardParagraphYs[1]! - cardParagraphYs[2]!)).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(cardParagraphYs[0]! - cardParagraphYs[1]!)
+    ).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(cardParagraphYs[1]! - cardParagraphYs[2]!)
+    ).toBeLessThanOrEqual(2);
 
     // Links dos cards sem presumir conta existente
     await expect(
-      page.locator("#funcionalidades").getByRole("link", { name: /Conhecer a Estante/i })
+      page
+        .locator("#funcionalidades")
+        .getByRole("link", { name: /Conhecer a Estante/i })
     ).toBeVisible();
     await expect(
-      page.locator("#funcionalidades").getByRole("link", { name: /Conhecer o Canto de Foco/i })
+      page
+        .locator("#funcionalidades")
+        .getByRole("link", { name: /Conhecer o Canto de Foco/i })
     ).toBeVisible();
     await expect(
-      page.locator("#funcionalidades").getByRole("link", { name: /Conhecer a Evolução/i })
+      page
+        .locator("#funcionalidades")
+        .getByRole("link", { name: /Conhecer a Evolução/i })
     ).toBeVisible();
 
     // Prévia em 1440px: capas reais, sem título duplicado no cabeçalho do card, sem "Ed. Clássica"
@@ -110,8 +125,12 @@ test.describe("Landing polish — capas reais, cabeçalho de sessão, CTAs, ânc
 
     const previewCard = page.locator('[data-landing-preview="true"]');
     await expect(previewCard).toBeVisible();
-    await expect(previewCard.getByText("Exemplo · dados fictícios")).toBeVisible();
-    await expect(previewCard.getByText("Prévia da Sua Nova Estante")).toHaveCount(0);
+    await expect(
+      previewCard.getByText("Exemplo · dados fictícios")
+    ).toBeVisible();
+    await expect(
+      previewCard.getByText("Prévia da Sua Nova Estante")
+    ).toHaveCount(0);
     await expect(previewCard.getByText("Ed. Clássica")).toHaveCount(0);
 
     // Confere as 3 capas reais carregadas com width/height e alt descritivo
@@ -186,8 +205,12 @@ test.describe("Landing polish — capas reais, cabeçalho de sessão, CTAs, ânc
     expect(overflow390).toBe(false);
 
     const headerBox390 = await header.boundingBox();
-    const brandBox390 = await header.getByRole("link", { name: "ReadingFlow" }).boundingBox();
-    const actionsBox390 = await header.locator('[data-session-state]').boundingBox();
+    const brandBox390 = await header
+      .getByRole("link", { name: "ReadingFlow" })
+      .boundingBox();
+    const actionsBox390 = await header
+      .locator("[data-session-state]")
+      .boundingBox();
     expect(headerBox390!.height).toBeLessThanOrEqual(60);
     expect(brandBox390!.x + brandBox390!.width).toBeLessThan(actionsBox390!.x);
 

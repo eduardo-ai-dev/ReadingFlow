@@ -32,7 +32,9 @@ test.describe("LibraryBackdrop widescreen + Estúdio de Personalização da Esta
 
     // 3. Estúdio /estante-3d/arrumar em widescreen (2 colunas)
     await page.goto("/estante-3d/arrumar", { waitUntil: "networkidle" });
-    await expect(page.locator('[data-rf-library-backdrop="app"]')).toBeVisible();
+    await expect(
+      page.locator('[data-rf-library-backdrop="app"]')
+    ).toBeVisible();
 
     // Aplica preset "Vitrine Iluminada" (1 clique)
     await page.getByRole("button", { name: /Vitrine Iluminada/i }).click();
@@ -54,8 +56,12 @@ test.describe("LibraryBackdrop widescreen + Estúdio de Personalização da Esta
     await page.getByRole("tab", { name: /Objetos/i }).click();
     await page.getByRole("button", { name: /Planta em Vaso/i }).click();
     await page.getByRole("button", { name: /Vela Aromática/i }).click();
-    await expect(page.locator('[data-shelf-decor="planta"]').first()).toBeVisible();
-    await expect(page.locator('[data-shelf-decor="vela"]').first()).toBeVisible();
+    await expect(
+      page.locator('[data-shelf-decor="planta"]').first()
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-shelf-decor="vela"]').first()
+    ).toBeVisible();
 
     // Seleciona um livro na estante e coloca em "Capa de Frente"
     const firstBookBtn = bookcase.locator("button.rf-book-prism").first();
@@ -71,7 +77,10 @@ test.describe("LibraryBackdrop widescreen + Estúdio de Personalização da Esta
 
     // Garante que todos os objetos decorativos permaneçam dentro dos limites da estante
     const bookcaseBox = await bookcase.boundingBox();
-    const velaBox = await bookcase.locator('[data-shelf-decor="vela"]').first().boundingBox();
+    const velaBox = await bookcase
+      .locator('[data-shelf-decor="vela"]')
+      .first()
+      .boundingBox();
     expect(bookcaseBox).not.toBeNull();
     expect(velaBox).not.toBeNull();
     expect(velaBox!.x + velaBox!.width).toBeLessThanOrEqual(
@@ -94,7 +103,10 @@ test.describe("LibraryBackdrop widescreen + Estúdio de Personalização da Esta
       "data-shelf-material-v2",
       "carvalho"
     );
-    await expect(viewBookcase).toHaveAttribute("data-shelf-brackets", "dourado");
+    await expect(viewBookcase).toHaveAttribute(
+      "data-shelf-brackets",
+      "dourado"
+    );
     await expect(viewBookcase).toHaveAttribute(
       "data-shelf-backdrop",
       "verde_biblioteca"

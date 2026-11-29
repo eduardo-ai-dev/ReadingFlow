@@ -22,7 +22,10 @@ export function StarRatingDisplay({
         aria-label={`${labelPrefix}: ${formatted} de 5 estrelas`}
         className="inline-flex items-center gap-1 rounded-[var(--rf-radius-full)] border border-[var(--rf-border-accent-soft)] bg-[var(--rf-surface-contrast)] px-2.5 py-0.5 text-xs font-bold text-[var(--rf-text-on-contrast)] shadow-[var(--rf-shadow-xs)]"
       >
-        <span aria-hidden="true" className="text-[var(--rf-text-on-contrast-muted)]">
+        <span
+          aria-hidden="true"
+          className="text-[var(--rf-text-on-contrast-muted)]"
+        >
           ★
         </span>
         <span>{formatted}</span>
@@ -35,7 +38,10 @@ export function StarRatingDisplay({
       aria-label={`${labelPrefix}: ${formatted} de 5 estrelas`}
       className="inline-flex items-center gap-1 rounded-[var(--rf-radius-full)] border border-[var(--rf-border-default)] bg-[var(--rf-surface-canvas)] px-2.5 py-0.5 text-xs font-semibold text-[var(--rf-text-primary)] shadow-[var(--rf-shadow-xs)]"
     >
-      <span aria-hidden="true" className="text-[var(--rf-text-accent-secondary)]">
+      <span
+        aria-hidden="true"
+        className="text-[var(--rf-text-accent-secondary)]"
+      >
         ★
       </span>
       <span>{formatted}</span>

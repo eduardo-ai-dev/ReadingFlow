@@ -184,13 +184,17 @@ export function syncDailyLogsForProgressDelta(params: {
     return logs.length > 0 ? logs : undefined;
   }
 
-  if (logs.length === 0 && (params.previousPages > 0 || params.previousSeconds > 0)) {
+  if (
+    logs.length === 0 &&
+    (params.previousPages > 0 || params.previousSeconds > 0)
+  ) {
     const baselineYmd = params.previousYmd || params.todayYmd;
     if (baselineYmd !== params.todayYmd) {
       logs.push({
         ymd: baselineYmd,
         pages: params.previousPages > 0 ? params.previousPages : undefined,
-        seconds: params.previousSeconds > 0 ? params.previousSeconds : undefined,
+        seconds:
+          params.previousSeconds > 0 ? params.previousSeconds : undefined,
       });
     } else {
       logs.push({
@@ -236,7 +240,9 @@ export function syncDailyLogsForProgressDelta(params: {
   applyDelta("seconds", deltaSeconds);
 
   logs.sort((a, b) => a.ymd.localeCompare(b.ymd));
-  const cleaned = logs.filter((entry) => (entry.pages ?? 0) > 0 || (entry.seconds ?? 0) > 0);
+  const cleaned = logs.filter(
+    (entry) => (entry.pages ?? 0) > 0 || (entry.seconds ?? 0) > 0
+  );
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
@@ -275,7 +281,8 @@ export function formatFocusSessionSummaryPtBr(params: {
   const effectiveMinutes = Math.max(1, rawMinutes);
 
   const minutesLabel =
-    effectiveMinutes >= 10 || Math.abs(effectiveMinutes - Math.round(effectiveMinutes)) < 0.05
+    effectiveMinutes >= 10 ||
+    Math.abs(effectiveMinutes - Math.round(effectiveMinutes)) < 0.05
       ? String(Math.round(effectiveMinutes))
       : effectiveMinutes.toFixed(1).replace(".", ",");
 

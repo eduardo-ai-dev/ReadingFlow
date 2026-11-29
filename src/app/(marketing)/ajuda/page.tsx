@@ -40,8 +40,8 @@ export default function HelpPage() {
             <p className="mt-2 text-[var(--text-muted)]">
               Se o ISBN não constar nas bases externas em até 5 segundos, o
               formulário manual abre automaticamente com o ISBN preenchido para
-              que você conclua o cadastro sem bloqueio. Livros de sebo ou sem ISBN
-              também são aceitos normalmente.
+              que você conclua o cadastro sem bloqueio. Livros de sebo ou sem
+              ISBN também são aceitos normalmente.
             </p>
           </section>
 
@@ -50,9 +50,10 @@ export default function HelpPage() {
               Como funciona o backup e a exportação dos meus dados?
             </h2>
             <p className="mt-2 text-[var(--text-muted)]">
-              Seus dados pertencem exclusivamente a você. Em <strong>Configurações</strong>,
-              você pode gerar a qualquer momento uma exportação integral em JSON ou CSV,
-              garantindo total portabilidade, segurança e conformidade com a LGPD.
+              Seus dados pertencem exclusivamente a você. Em{" "}
+              <strong>Configurações</strong>, você pode gerar a qualquer momento
+              uma exportação integral em JSON ou CSV, garantindo total
+              portabilidade, segurança e conformidade com a LGPD.
             </p>
           </section>
         </div>

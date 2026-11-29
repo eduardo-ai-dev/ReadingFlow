@@ -82,7 +82,8 @@ export function probeImage(
     signal?.addEventListener("abort", onAbort, { once: true });
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
-    image.onload = () => finish(image.naturalWidth > 1 && image.naturalHeight > 1);
+    image.onload = () =>
+      finish(image.naturalWidth > 1 && image.naturalHeight > 1);
     image.onerror = () => finish(false);
     image.src = url;
   });

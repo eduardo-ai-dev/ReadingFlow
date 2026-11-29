@@ -120,7 +120,7 @@ export function coverTone(
     avoidNeighborHex &&
     chosen.hex.toLowerCase() === avoidNeighborHex.trim().toLowerCase()
   ) {
-    const step = ( (hashCoverSeed(`${seed}:alt`) % (COVER_TONES.length - 1)) + 1 );
+    const step = (hashCoverSeed(`${seed}:alt`) % (COVER_TONES.length - 1)) + 1;
     chosen = COVER_TONES[(baseIdx + step) % COVER_TONES.length] ?? chosen;
   }
 
@@ -148,7 +148,15 @@ export function extractAuthorSurname(author?: string | null): string {
   const parts = cleaned.split(/\s+/).filter(Boolean);
   if (parts.length <= 1) return parts[0] ?? "";
 
-  const suffixes = new Set(["junior", "júnior", "jr", "jr.", "filho", "neto", "sobrinho"]);
+  const suffixes = new Set([
+    "junior",
+    "júnior",
+    "jr",
+    "jr.",
+    "filho",
+    "neto",
+    "sobrinho",
+  ]);
   const last = parts[parts.length - 1]!;
   const normLast = last
     .normalize("NFD")
@@ -164,9 +172,25 @@ export function extractAuthorSurname(author?: string | null): string {
 /**
  * Gera um monograma editorial de 2 letras a partir de um título ou editora.
  */
-export function buildEditorialMonogram(text?: string | null, fallback = "RF"): string {
+export function buildEditorialMonogram(
+  text?: string | null,
+  fallback = "RF"
+): string {
   if (!text) return fallback;
-  const stopWords = new Set(["de", "da", "do", "das", "dos", "e", "o", "a", "os", "as", "um", "uma"]);
+  const stopWords = new Set([
+    "de",
+    "da",
+    "do",
+    "das",
+    "dos",
+    "e",
+    "o",
+    "a",
+    "os",
+    "as",
+    "um",
+    "uma",
+  ]);
   const words = text
     .trim()
     .replace(/[^\p{L}\p{N}\s]/gu, " ")

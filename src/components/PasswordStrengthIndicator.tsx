@@ -3,11 +3,7 @@
 import { CheckCircle2 } from "lucide-react";
 import { evaluatePasswordStrength } from "@/features/auth/rules";
 
-export function PasswordStrengthIndicator({
-  password,
-}: {
-  password: string;
-}) {
+export function PasswordStrengthIndicator({ password }: { password: string }) {
   const evaluation = evaluatePasswordStrength(password);
 
   return (

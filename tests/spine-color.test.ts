@@ -42,7 +42,13 @@ describe("pickDominantSpineColor — cor predominante da capa (server-side)", ()
     expect(pal).not.toBeNull();
     expect(pal!.primary).not.toBe(pal!.accent);
 
-    for (const neon of ["#FF0000", "#00FF22", "#000000", "#FFFFFF", "#FFEE00"]) {
+    for (const neon of [
+      "#FF0000",
+      "#00FF22",
+      "#000000",
+      "#FFFFFF",
+      "#FFEE00",
+    ]) {
       const paper = clampPaperHsl(neon);
       const r = Number.parseInt(paper.slice(1, 3), 16);
       const g = Number.parseInt(paper.slice(3, 5), 16);
@@ -61,8 +67,16 @@ describe("pickDominantSpineColor — cor predominante da capa (server-side)", ()
 
 describe("computeShelfBookGeometry & templates gráficos — determinismo e limites", () => {
   it("é determinística: mesma entrada gera sempre a mesma altura (sem Math.random)", () => {
-    const a = computeShelfBookGeometry({ pages: 320, format: "paperback", seed: "livro-1" });
-    const b = computeShelfBookGeometry({ pages: 320, format: "paperback", seed: "livro-1" });
+    const a = computeShelfBookGeometry({
+      pages: 320,
+      format: "paperback",
+      seed: "livro-1",
+    });
+    const b = computeShelfBookGeometry({
+      pages: 320,
+      format: "paperback",
+      seed: "livro-1",
+    });
     expect(a).toEqual(b);
   });
 
@@ -102,7 +116,11 @@ describe("computeShelfBookGeometry & templates gráficos — determinismo e limi
   });
 
   it("sem páginas usa o padrão de 240 (240 × 0,07 = 16,8px ± 2px)", () => {
-    const g = computeShelfBookGeometry({ pages: undefined, format: null, seed: "sem-paginas" });
+    const g = computeShelfBookGeometry({
+      pages: undefined,
+      format: null,
+      seed: "sem-paginas",
+    });
     expect(g.spineWidthPx).toBeGreaterThanOrEqual(14.8);
     expect(g.spineWidthPx).toBeLessThanOrEqual(18.8);
   });

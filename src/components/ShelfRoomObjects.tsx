@@ -36,10 +36,7 @@ export function NightWindow({ isLightOn }: { isLightOn: boolean }) {
   const prefersReducedMotion = useReducedMotion();
 
   return (
-    <div
-      aria-hidden="true"
-      className="relative select-none"
-    >
+    <div aria-hidden="true" className="relative select-none">
       {/* Halo externo de luar frio na parede (ganha força quando a lâmpada apaga) */}
       <div
         className="pointer-events-none absolute -inset-10 rounded-full transition-opacity duration-500"
@@ -85,7 +82,9 @@ export function NightWindow({ isLightOn }: { isLightOn: boolean }) {
               fill="#F4F7FF"
               opacity={s.o}
               className={
-                !prefersReducedMotion && idx % 3 === 0 ? "animate-pulse" : undefined
+                !prefersReducedMotion && idx % 3 === 0
+                  ? "animate-pulse"
+                  : undefined
               }
             />
           ))}
@@ -153,23 +152,30 @@ export function ShelfMobile() {
       className="relative h-[54px] w-[72px] sm:h-[68px] sm:w-[92px] select-none"
     >
       {/* Pedestal cônico e haste base */}
-      <svg
-        viewBox="0 0 92 68"
-        className="h-full w-full overflow-visible"
-      >
+      <svg viewBox="0 0 92 68" className="h-full w-full overflow-visible">
         {/* Base apoiada na madeira */}
         <ellipse cx="42" cy="66" rx="13" ry="2.5" fill="rgba(0,0,0,0.55)" />
-        <path d="M33 66 L42 54 L51 66 Z" fill="#1C1918" stroke="#473D35" strokeWidth="0.7" />
-        <line x1="42" y1="54" x2="42" y2="14" stroke="#8F7956" strokeWidth="1.3" />
+        <path
+          d="M33 66 L42 54 L51 66 Z"
+          fill="#1C1918"
+          stroke="#473D35"
+          strokeWidth="0.7"
+        />
+        <line
+          x1="42"
+          y1="54"
+          x2="42"
+          y2="14"
+          stroke="#8F7956"
+          strokeWidth="1.3"
+        />
       </svg>
 
       {/* Braço suspenso em balanço suave */}
       <motion.div
         className="absolute inset-0 origin-[45.6%_20.5%]"
         animate={
-          prefersReducedMotion
-            ? { rotate: 0 }
-            : { rotate: [-3.8, 3.8, -3.8] }
+          prefersReducedMotion ? { rotate: 0 } : { rotate: [-3.8, 3.8, -3.8] }
         }
         transition={{
           duration: 6.4,
@@ -187,11 +193,25 @@ export function ShelfMobile() {
             strokeLinecap="round"
           />
           {/* Contrapeso esquerdo (disco marfim) */}
-          <line x1="12" y1="20" x2="12" y2="30" stroke="#9B8259" strokeWidth="0.9" />
+          <line
+            x1="12"
+            y1="20"
+            x2="12"
+            y2="30"
+            stroke="#9B8259"
+            strokeWidth="0.9"
+          />
           <circle cx="12" cy="34" r="5.2" fill="#EAE0CE" />
 
           {/* Sub-braço direito */}
-          <line x1="76" y1="18" x2="76" y2="27" stroke="#9B8259" strokeWidth="0.9" />
+          <line
+            x1="76"
+            y1="18"
+            x2="76"
+            y2="27"
+            stroke="#9B8259"
+            strokeWidth="0.9"
+          />
           <path
             d="M60 29 Q76 25 88 31"
             fill="none"
@@ -328,7 +348,13 @@ export function DarkVaseBranches({ isLightOn }: { isLightOn: boolean }) {
     >
       <svg viewBox="0 0 68 78" className="h-full w-full overflow-visible">
         <defs>
-          <linearGradient id="darkCeramicVase" x1="0%" y1="0%" x2="100%" y2="10%">
+          <linearGradient
+            id="darkCeramicVase"
+            x1="0%"
+            y1="0%"
+            x2="100%"
+            y2="10%"
+          >
             <stop offset="0%" stopColor={isLightOn ? "#34443E" : "#1C2421"} />
             <stop offset="42%" stopColor="#1B2320" />
             <stop offset="100%" stopColor="#0D1110" />
@@ -336,7 +362,12 @@ export function DarkVaseBranches({ isLightOn }: { isLightOn: boolean }) {
         </defs>
 
         {/* Ramos secos e brotos âmbar */}
-        <g stroke="#B8894A" strokeWidth="1.15" fill="none" strokeLinecap="round">
+        <g
+          stroke="#B8894A"
+          strokeWidth="1.15"
+          fill="none"
+          strokeLinecap="round"
+        >
           <path d="M33 44 Q26 24 16 6" />
           <path d="M24 23 Q18 19 13 20" />
           <path d="M34 44 Q33 21 31 2" />
@@ -347,12 +378,42 @@ export function DarkVaseBranches({ isLightOn }: { isLightOn: boolean }) {
         </g>
         {/* Pequenas sementes secas */}
         <g fill="#D9AE6E">
-          <ellipse cx="15" cy="5.5" rx="1.8" ry="2.8" transform="rotate(-28 15 5.5)" />
-          <ellipse cx="12.5" cy="20" rx="1.6" ry="2.4" transform="rotate(-65 12.5 20)" />
+          <ellipse
+            cx="15"
+            cy="5.5"
+            rx="1.8"
+            ry="2.8"
+            transform="rotate(-28 15 5.5)"
+          />
+          <ellipse
+            cx="12.5"
+            cy="20"
+            rx="1.6"
+            ry="2.4"
+            transform="rotate(-65 12.5 20)"
+          />
           <ellipse cx="31" cy="2" rx="1.7" ry="2.8" />
-          <ellipse cx="42.5" cy="8.5" rx="1.6" ry="2.5" transform="rotate(32 42.5 8.5)" />
-          <ellipse cx="53.5" cy="7.5" rx="1.8" ry="2.7" transform="rotate(28 53.5 7.5)" />
-          <ellipse cx="60.5" cy="18.5" rx="1.6" ry="2.4" transform="rotate(44 60.5 18.5)" />
+          <ellipse
+            cx="42.5"
+            cy="8.5"
+            rx="1.6"
+            ry="2.5"
+            transform="rotate(32 42.5 8.5)"
+          />
+          <ellipse
+            cx="53.5"
+            cy="7.5"
+            rx="1.8"
+            ry="2.7"
+            transform="rotate(28 53.5 7.5)"
+          />
+          <ellipse
+            cx="60.5"
+            cy="18.5"
+            rx="1.6"
+            ry="2.4"
+            transform="rotate(44 60.5 18.5)"
+          />
         </g>
 
         {/* Sombra na madeira */}
@@ -368,7 +429,11 @@ export function DarkVaseBranches({ isLightOn }: { isLightOn: boolean }) {
         {/* Brilho sutil de cerâmica esmaltada */}
         <path
           d="M28 53 Q25 62 27 71"
-          stroke={isLightOn ? "rgba(255, 236, 198, 0.22)" : "rgba(180, 205, 245, 0.08)"}
+          stroke={
+            isLightOn
+              ? "rgba(255, 236, 198, 0.22)"
+              : "rgba(180, 205, 245, 0.08)"
+          }
           strokeWidth="1.8"
           strokeLinecap="round"
           fill="none"
@@ -442,4 +507,3 @@ export function BeigeOrganizerBox() {
     </div>
   );
 }
-

@@ -53,7 +53,8 @@ export default function FuncionalidadesPage() {
             Funcionalidades Feitas para Leitores
           </h1>
           <p className="mt-4 rf-body-text max-w-2xl mx-auto text-[#222422]">
-            Tudo o que você precisa para cultivar uma vida literária rica, organizada e livre de ruídos.
+            Tudo o que você precisa para cultivar uma vida literária rica,
+            organizada e livre de ruídos.
           </p>
         </header>
 
@@ -86,7 +87,8 @@ export default function FuncionalidadesPage() {
             Pronto para transformar sua experiência de leitura?
           </h2>
           <p className="rf-body-text text-[#222422] max-w-xl mx-auto mb-8">
-            Abra sua estante hoje mesmo e organize seus livros físicos, e-books e audiobooks no seu ritmo.
+            Abra sua estante hoje mesmo e organize seus livros físicos, e-books
+            e audiobooks no seu ritmo.
           </p>
           <Link
             href="/criar-conta"

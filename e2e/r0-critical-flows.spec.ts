@@ -13,12 +13,8 @@ test.describe("ReadingFlow R0 (2D) — Fluxos Críticos e Acessibilidade WCAG 2.
     ).toBeVisible();
 
     // Cabeçalho minimalista com logotipo, acesso e controle de som/menu
-    await expect(
-      page.getByRole("link", { name: "ReadingFlow" })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: /^Entrar$/i })
-    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "ReadingFlow" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Entrar$/i })).toBeVisible();
     await expect(
       page.getByRole("link", { name: /Criar conta/i })
     ).toBeVisible();
@@ -222,9 +218,7 @@ test.describe("ReadingFlow R0 (2D) — Fluxos Críticos e Acessibilidade WCAG 2.
     expect(Math.round(boxAfter1?.height ?? 0)).toBe(
       Math.round(boxBefore1?.height ?? 0)
     );
-    expect(Math.round(boxAfter2?.x ?? 0)).toBe(
-      Math.round(boxBefore2?.x ?? 0)
-    );
+    expect(Math.round(boxAfter2?.x ?? 0)).toBe(Math.round(boxBefore2?.x ?? 0));
 
     const shelfA11y = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
@@ -287,7 +281,9 @@ test.describe("ReadingFlow R0 (2D) — Fluxos Críticos e Acessibilidade WCAG 2.
     await expect(page).toHaveURL(/\/livros\/work-/);
 
     await page.goto("/adicionar");
-    await expect(page.getByRole("heading", { name: "Adicionar Livro ao Acervo" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Adicionar Livro ao Acervo" })
+    ).toBeVisible();
     await page.getByLabel(/Título da obra/i).fill("A Peste");
     await expect(page.getByLabel(/Título da obra/i)).toHaveValue("A Peste");
     await page.getByLabel(/Autor\(a\) principal/i).fill("Albert Camus");
@@ -297,9 +293,13 @@ test.describe("ReadingFlow R0 (2D) — Fluxos Críticos e Acessibilidade WCAG 2.
     await expect(page).toHaveURL(/\/livros\/work-/);
 
     await page.goto("/adicionar");
-    await expect(page.getByRole("heading", { name: "Adicionar Livro ao Acervo" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Adicionar Livro ao Acervo" })
+    ).toBeVisible();
     await page.getByLabel(/Título da obra/i).fill("O Mito de Sísifo");
-    await expect(page.getByLabel(/Título da obra/i)).toHaveValue("O Mito de Sísifo");
+    await expect(page.getByLabel(/Título da obra/i)).toHaveValue(
+      "O Mito de Sísifo"
+    );
     await page.getByLabel(/Autor\(a\) principal/i).fill("Albert Camus");
     await page.getByLabel(/Número de páginas/i).fill("150");
     await page.getByLabel(/Gênero principal/i).fill("Filosofia");

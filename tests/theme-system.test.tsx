@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import {
   DEFAULT_DENSITY,
   DEFAULT_MOTION,
@@ -63,7 +69,10 @@ describe("themes.config & rules (4 curated themes)", () => {
   });
 
   it("resolves 'system' using Caderno <-> Dark Academia pair based on prefers-color-scheme", () => {
-    expect(SYSTEM_THEME_PAIR).toEqual({ light: "caderno", dark: "dark-academia" });
+    expect(SYSTEM_THEME_PAIR).toEqual({
+      light: "caderno",
+      dark: "dark-academia",
+    });
     expect(resolveThemeId("system", false)).toBe("caderno");
     expect(resolveThemeId("system", true)).toBe("dark-academia");
     expect(resolveThemeId("escandinavo", true)).toBe("escandinavo");
@@ -148,11 +157,15 @@ describe("ThemeProvider, ThemeCardsPicker, ThemeSwitcher & shared components", (
     expect(document.documentElement.getAttribute("data-theme")).toBe("caderno");
 
     fireEvent.click(screen.getByRole("radio", { name: /Dark Academia/i }));
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark-academia");
+    expect(document.documentElement.getAttribute("data-theme")).toBe(
+      "dark-academia"
+    );
     expect(document.cookie).toContain("rf_theme=dark-academia");
 
     fireEvent.click(screen.getByRole("radio", { name: /Escandinavo/i }));
-    expect(document.documentElement.getAttribute("data-theme")).toBe("escandinavo");
+    expect(document.documentElement.getAttribute("data-theme")).toBe(
+      "escandinavo"
+    );
     expect(document.cookie).toContain("rf_theme=escandinavo");
 
     fireEvent.click(screen.getByRole("radio", { name: /Gótico/i }));
@@ -187,10 +200,14 @@ describe("ThemeProvider, ThemeCardsPicker, ThemeSwitcher & shared components", (
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Compacta" }));
-    expect(document.documentElement.getAttribute("data-density")).toBe("compact");
+    expect(document.documentElement.getAttribute("data-density")).toBe(
+      "compact"
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Reduzido" }));
-    expect(document.documentElement.getAttribute("data-motion")).toBe("reduced");
+    expect(document.documentElement.getAttribute("data-motion")).toBe(
+      "reduced"
+    );
 
     expect(screen.getByRole("button", { name: "Ação Primária" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Físicos/i })).toBeTruthy();
@@ -221,7 +238,13 @@ describe("ThemeProvider, ThemeCardsPicker, ThemeSwitcher & shared components", (
     const onClose = vi.fn();
 
     render(
-      <Modal open onClose={onClose} tone="dark" eyebrow="ReadingFlow" title="Contato">
+      <Modal
+        open
+        onClose={onClose}
+        tone="dark"
+        eyebrow="ReadingFlow"
+        title="Contato"
+      >
         <p>Conteúdo institucional</p>
       </Modal>
     );

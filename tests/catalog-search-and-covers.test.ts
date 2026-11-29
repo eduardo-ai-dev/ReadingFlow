@@ -30,15 +30,17 @@ describe("Book search & high-res cover pipeline rules", () => {
       ])
     ).toBe("9788535911664");
 
-    expect(
-      pickIsbn([{ type: "ISBN_10", identifier: "85-359-1166-9" }])
-    ).toBe("8535911669");
+    expect(pickIsbn([{ type: "ISBN_10", identifier: "85-359-1166-9" }])).toBe(
+      "8535911669"
+    );
   });
 
   it("sanitizes Google Books cover URLs: forces https, removes edge=curl, prefers largest size and zoom=2", () => {
     const picked = pickGoogleImageLink({
-      thumbnail: "http://books.google.com/books/content?id=abc&zoom=1&edge=curl",
-      large: "http://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1&edge=curl",
+      thumbnail:
+        "http://books.google.com/books/content?id=abc&zoom=1&edge=curl",
+      large:
+        "http://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1&edge=curl",
     });
     const clean = sanitizeGoogleCoverUrl(picked);
     expect(clean).toBe(
@@ -52,7 +54,8 @@ describe("Book search & high-res cover pipeline rules", () => {
   it("builds cover candidates in order: Google HD -> Google -> Open Library (?default=false)", () => {
     const candidates = buildCoverCandidates({
       googleImageLinks: {
-        thumbnail: "http://books.google.com/books/content?id=xyz&zoom=1&edge=curl",
+        thumbnail:
+          "http://books.google.com/books/content?id=xyz&zoom=1&edge=curl",
       },
       isbn: "9788535911664",
     });
@@ -75,9 +78,12 @@ describe("Book search & high-res cover pipeline rules", () => {
         pageCount: 400,
         publishedDate: "2016-05-01",
         categories: ["Ficção Brasileira"],
-        industryIdentifiers: [{ type: "ISBN_13", identifier: "978-85-63560-27-8" }],
+        industryIdentifiers: [
+          { type: "ISBN_13", identifier: "978-85-63560-27-8" },
+        ],
         imageLinks: {
-          thumbnail: "http://books.google.com/books/content?id=dom&zoom=1&edge=curl",
+          thumbnail:
+            "http://books.google.com/books/content?id=dom&zoom=1&edge=curl",
         },
       },
     });
@@ -96,9 +102,9 @@ describe("Book search & high-res cover pipeline rules", () => {
   });
 
   it("detects valid image signatures from raw bytes and rejects non-images", () => {
-    expect(detectImageMimeFromBytes(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(
-      "image/jpeg"
-    );
+    expect(
+      detectImageMimeFromBytes(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))
+    ).toBe("image/jpeg");
     expect(
       detectImageMimeFromBytes(
         new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])

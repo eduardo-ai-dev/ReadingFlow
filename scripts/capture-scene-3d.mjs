@@ -2,7 +2,8 @@ import { chromium } from "@playwright/test";
 import path from "node:path";
 import fs from "node:fs";
 
-const artifactDir = "C:\\Users\\PICHAU\\.gemini\\antigravity\\brain\\01bef34d-3241-4e8e-91ed-6649573685d2";
+const artifactDir =
+  "C:\\Users\\PICHAU\\.gemini\\antigravity\\brain\\01bef34d-3241-4e8e-91ed-6649573685d2";
 const scratchDir = path.join(artifactDir, "scratch");
 if (!fs.existsSync(scratchDir)) {
   fs.mkdirSync(scratchDir, { recursive: true });
@@ -25,7 +26,9 @@ async function capture() {
 
   const page = await desktopContext.newPage();
   const consoleLogs = [];
-  page.on("console", (msg) => consoleLogs.push(`[${msg.type()}] ${msg.text()}`));
+  page.on("console", (msg) =>
+    consoleLogs.push(`[${msg.type()}] ${msg.text()}`)
+  );
   page.on("pageerror", (err) => consoleLogs.push(`[PAGEERROR] ${err.message}`));
 
   console.log("Navigating to http://localhost:3000/...");
@@ -62,4 +65,3 @@ capture().catch((e) => {
   console.error(e);
   process.exit(1);
 });
-

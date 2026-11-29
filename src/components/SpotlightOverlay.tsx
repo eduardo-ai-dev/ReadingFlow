@@ -119,7 +119,10 @@ export function PendantLamp({ isLightOn, onToggleLight }: PendantLampProps) {
   const dragY = useMotionValue(0);
   const cordHeight = useTransform(dragY, (y) => Math.max(16, 38 + y));
 
-  const handleDrag = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+  const handleDrag = (
+    _: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo
+  ) => {
     if (!didTriggerDuringDrag.current && info.offset.y >= 24) {
       didTriggerDuringDrag.current = true;
       onToggleLight();
@@ -163,7 +166,13 @@ export function PendantLamp({ isLightOn, onToggleLight }: PendantLampProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="lampOuterMetal" x1="0%" y1="0%" x2="100%" y2="0%">
+            <linearGradient
+              id="lampOuterMetal"
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="0%"
+            >
               <stop offset="0%" stopColor="#09090b" />
               <stop offset="28%" stopColor="#232329" />
               <stop offset="62%" stopColor="#121216" />
@@ -207,12 +216,7 @@ export function PendantLamp({ isLightOn, onToggleLight }: PendantLampProps) {
             fill={isLightOn ? "#FFFDF5" : "#2D2926"}
           />
           {isLightOn ? (
-            <circle
-              cx="58"
-              cy="32"
-              r="12"
-              fill="rgba(255, 240, 195, 0.48)"
-            />
+            <circle cx="58" cy="32" r="12" fill="rgba(255, 240, 195, 0.48)" />
           ) : null}
         </svg>
 

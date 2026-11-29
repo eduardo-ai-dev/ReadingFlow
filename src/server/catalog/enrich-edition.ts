@@ -42,10 +42,17 @@ export async function enrichEditionCoverMetadata(
       if (!edition.pages && found.pages) edition.pages = found.pages;
     }
 
-    if (edition.coverUrl && (!edition.coverColor || !edition.coverAccentColor)) {
-      const palette = await extractSpinePaletteFromCover(edition.coverUrl, signal);
+    if (
+      edition.coverUrl &&
+      (!edition.coverColor || !edition.coverAccentColor)
+    ) {
+      const palette = await extractSpinePaletteFromCover(
+        edition.coverUrl,
+        signal
+      );
       if (palette) {
-        if (!edition.coverColor) edition.coverColor = clampPaperHsl(palette.spineColor);
+        if (!edition.coverColor)
+          edition.coverColor = clampPaperHsl(palette.spineColor);
         if (!edition.coverAccentColor) {
           edition.coverAccentColor = clampPaperHsl(palette.spineAccent);
         }

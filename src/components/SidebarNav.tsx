@@ -71,4 +71,3 @@ export function SidebarNav({ onSelect }: { onSelect?: () => void }) {
     </nav>
   );
 }
-

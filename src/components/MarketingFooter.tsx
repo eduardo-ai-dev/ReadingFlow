@@ -17,7 +17,8 @@ export function MarketingFooter() {
             ReadingFlow — Biblioteca Pessoal Digital
           </p>
           <p className="mt-1 font-sans text-[var(--rf-nav-text-muted)]">
-            Estética clássica, rigor acadêmico e tecnologia moderna. Sem feed, sem anúncios e com portabilidade total.
+            Estética clássica, rigor acadêmico e tecnologia moderna. Sem feed,
+            sem anúncios e com portabilidade total.
           </p>
         </div>
         <div className="flex flex-wrap gap-5 font-sans text-[var(--rf-nav-accent-hover)]">
@@ -47,4 +48,3 @@ export function MarketingFooter() {
     </footer>
   );
 }
-

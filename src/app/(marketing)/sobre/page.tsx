@@ -51,14 +51,17 @@ export default function SobrePage() {
               O refúgio silencioso do leitor contemporâneo
             </h2>
             <p className="text-[#222422]">
-              O ReadingFlow nasceu de uma inquietação: a leitura profunda exige concentração,
-              mas as ferramentas modernas de catalogação transformaram o ato íntimo de ler
-              em uma corrida de métricas públicas e vaidade em redes sociais.
+              O ReadingFlow nasceu de uma inquietação: a leitura profunda exige
+              concentração, mas as ferramentas modernas de catalogação
+              transformaram o ato íntimo de ler em uma corrida de métricas
+              públicas e vaidade em redes sociais.
             </p>
             <p className="text-[#222422]">
-              Nossa missão é resgatar o encanto das bibliotecas clássicas particulares — estantes
-              de madeira nobre, couro desgastado, iluminação quente e o silêncio necessário para a
-              reflexão — combinando essa atmosfera à precisão de um acervo digital contemporâneo.
+              Nossa missão é resgatar o encanto das bibliotecas clássicas
+              particulares — estantes de madeira nobre, couro desgastado,
+              iluminação quente e o silêncio necessário para a reflexão —
+              combinando essa atmosfera à precisão de um acervo digital
+              contemporâneo.
             </p>
           </section>
 
@@ -68,20 +71,32 @@ export default function SobrePage() {
             </h3>
             <ul className="space-y-3 list-disc list-inside marker:text-[#722F3E] text-[#222422]">
               <li>
-                <strong className="text-[#141514]">Privacidade Integral:</strong>{" "}
-                Seus livros, notas e reflexões são só seus. Não há feed social, seguidores nem algoritmos de retenção.
+                <strong className="text-[#141514]">
+                  Privacidade Integral:
+                </strong>{" "}
+                Seus livros, notas e reflexões são só seus. Não há feed social,
+                seguidores nem algoritmos de retenção.
               </li>
               <li>
-                <strong className="text-[#141514]">Todos os seus formatos:</strong>{" "}
-                Livros físicos com catalogação por código de barras, e-books em porcentagem e audiobooks com minutagem exata.
+                <strong className="text-[#141514]">
+                  Todos os seus formatos:
+                </strong>{" "}
+                Livros físicos com catalogação por código de barras, e-books em
+                porcentagem e audiobooks com minutagem exata.
               </li>
               <li>
-                <strong className="text-[#141514]">Estética Editorial Imersiva:</strong>{" "}
-                Tipografia Playfair Display, paleta acolhedora inspirada em madeiras nobres e estantes 3D opcionais.
+                <strong className="text-[#141514]">
+                  Estética Editorial Imersiva:
+                </strong>{" "}
+                Tipografia Playfair Display, paleta acolhedora inspirada em
+                madeiras nobres e estantes 3D opcionais.
               </li>
               <li>
-                <strong className="text-[#141514]">Portabilidade Sem Bloqueios:</strong>{" "}
-                Exporte todo o seu acervo em JSON ou CSV neutralizado a qualquer momento, em conformidade com a LGPD.
+                <strong className="text-[#141514]">
+                  Portabilidade Sem Bloqueios:
+                </strong>{" "}
+                Exporte todo o seu acervo em JSON ou CSV neutralizado a qualquer
+                momento, em conformidade com a LGPD.
               </li>
             </ul>
           </section>
@@ -109,7 +124,10 @@ export default function SobrePage() {
                     className="rounded-lg border border-[#2C221E]/15 bg-[#F4EFE6] p-4"
                   >
                     <div className="flex items-center gap-2">
-                      <Icon className="h-4 w-4 shrink-0 text-[#722F3E]" aria-hidden="true" />
+                      <Icon
+                        className="h-4 w-4 shrink-0 text-[#722F3E]"
+                        aria-hidden="true"
+                      />
                       <h3 className="font-sans text-sm font-semibold text-balance text-[#141514]">
                         {item.title}
                       </h3>

@@ -149,9 +149,8 @@ export function doesWorkMatchGenreVolume(
   return volume.keywords.some((kw) => norm.includes(normalizeSearchText(kw)));
 }
 
-export const UNIFIED_GENRE_NAMES: readonly string[] = LITERARY_GENRE_VOLUMES.map(
-  (v) => v.canonicalGenre
-);
+export const UNIFIED_GENRE_NAMES: readonly string[] =
+  LITERARY_GENRE_VOLUMES.map((v) => v.canonicalGenre);
 
 /**
  * Resolve qualquer rótulo de gênero informado para a taxonomia unificada do ReadingFlow,

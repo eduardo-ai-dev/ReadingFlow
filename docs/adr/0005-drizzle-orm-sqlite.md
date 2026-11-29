@@ -1,9 +1,11 @@
 # ADR 0005: Adoção de ORM (Drizzle ORM) com Consultas Estritamente Parametrizadas e Zero Concatenação
 
 ## Status
+
 Aceito
 
 ## Contexto
+
 O ReadingFlow exige segurança absoluta no acesso a dados (§11 da especificação e `AGENTS.md`), proibindo estritamente a concatenação de strings para a montagem de consultas SQL (mitigando qualquer risco de SQL Injection) e estabelecendo a comunicação com o banco por meio de uma camada de ORM (Object-Relational Mapping).
 
 Para manter a portabilidade, alta velocidade de inicialização nos testes e aderência aos padrões de código, implementou-se a camada de banco de dados com **Drizzle ORM** integrado ao driver nativo `DatabaseSync` (`node:sqlite`) do Node.js.
@@ -27,7 +29,7 @@ Para manter a portabilidade, alta velocidade de inicialização nos testes e ade
    - No frontend, os formulários contam com pré-validação antes da submissão (limites de caracteres, intervalos numéricos, tipos de formatos permitidos) e atributos nativos de acessibilidade HTML5 (`required`, `maxLength`, `min`, `max`, `aria-required`).
 
 ## Consequências
+
 - Impossibilidade técnica de injeção de SQL por concatenação.
 - Tipagem fim-a-fim entre os modelos de banco de dados e o domínio TypeScript.
 - Compatibilidade direta com migrações futuras para PostgreSQL/Supabase preservando o mesmo contrato ORM.
-

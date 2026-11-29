@@ -121,14 +121,7 @@ function DecorArtwork({ decorType }: { decorType: DecorItemType }) {
             opacity="0.28"
           />
           {/* Rótulo editorial */}
-          <rect
-            x="9.5"
-            y="41"
-            width="15"
-            height="14"
-            rx="1.2"
-            fill="#F4EFE6"
-          />
+          <rect x="9.5" y="41" width="15" height="14" rx="1.2" fill="#F4EFE6" />
           <line
             x1="12"
             y1="46"
@@ -182,7 +175,10 @@ function DecorArtwork({ decorType }: { decorType: DecorItemType }) {
             strokeWidth="1"
           />
           {/* Areia dourada */}
-          <path d="M13 24 H23 C22 29, 19 34, 18 36 C17 34, 14 29, 13 24 Z" fill="#D2AE73" />
+          <path
+            d="M13 24 H23 C22 29, 19 34, 18 36 C17 34, 14 29, 13 24 Z"
+            fill="#D2AE73"
+          />
           <line
             x1="18"
             y1="37"
@@ -192,7 +188,10 @@ function DecorArtwork({ decorType }: { decorType: DecorItemType }) {
             strokeWidth="1"
             strokeDasharray="1.5 1.5"
           />
-          <path d="M12 62 C13 54, 16 51, 18 51 C20 51, 23 54, 24 62 Z" fill="#C9A262" />
+          <path
+            d="M12 62 C13 54, 16 51, 18 51 C20 51, 23 54, 24 62 Z"
+            fill="#C9A262"
+          />
         </svg>
       );
 
