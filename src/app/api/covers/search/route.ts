@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { DEMO_READONLY_CODE, DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  getAuthenticatedWorkspace,
-  isDemoWorkspace,
-} from "@/server/store/memory-repository";
+import { getAuthenticatedRequestContext } from "@/server/db/request-context";
 import { getServerEnv } from "@/lib/env";
 import {
   checkSlidingRateLimit,
@@ -63,14 +60,14 @@ function logCoversRouteError(method: "GET" | "POST", err: unknown): void {
 
 export async function GET(request: NextRequest) {
   try {
-    const ws = await getAuthenticatedWorkspace();
-    if (!ws) {
+    const ctx = await getAuthenticatedRequestContext();
+    if (!ctx) {
       return NextResponse.json(
         { error: "Sessão não autenticada." },
         { status: 401, headers: PRIVATE_NO_STORE }
       );
     }
-    const isDemo = isDemoWorkspace(ws);
+    const isDemo = ctx.isDemo;
 
     const rawParams = {
       title: request.nextUrl.searchParams.get("title") ?? undefined,
@@ -97,7 +94,7 @@ export async function GET(request: NextRequest) {
 
     const env = getServerEnv();
     const limit = checkSlidingRateLimit(
-      `cover-search:${ws.profile.id}`,
+      `cover-search:${ctx.userId}`,
       Math.max(120, env.RATE_LIMIT_MAX_PER_MINUTE * 2)
     );
     if (!limit.allowed) {
@@ -176,14 +173,14 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const ws = await getAuthenticatedWorkspace();
-    if (!ws) {
+    const ctx = await getAuthenticatedRequestContext();
+    if (!ctx) {
       return NextResponse.json(
         { ok: false, error: "Sessão não autenticada." },
         { status: 401, headers: PRIVATE_NO_STORE }
       );
     }
-    if (isDemoWorkspace(ws)) {
+    if (ctx.isDemo) {
       return NextResponse.json(
         { ok: false, error: DEMO_READONLY_ERROR, code: DEMO_READONLY_CODE },
         { status: 403, headers: PRIVATE_NO_STORE }
@@ -192,7 +189,7 @@ export async function POST(request: NextRequest) {
 
     const env = getServerEnv();
     const limit = checkSlidingRateLimit(
-      `cover-import-url:${ws.profile.id}`,
+      `cover-import-url:${ctx.userId}`,
       Math.max(30, env.RATE_LIMIT_MAX_PER_MINUTE)
     );
     if (!limit.allowed) {
@@ -230,7 +227,7 @@ export async function POST(request: NextRequest) {
 
     const result = await importCoverFromExternalUrl({
       url: parsed.data.url,
-      userId: ws.profile.id,
+      userId: ctx.userId,
       editionId: parsed.data.editionId,
     });
 

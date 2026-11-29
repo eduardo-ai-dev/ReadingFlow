@@ -1,8 +1,5 @@
 import { redirect } from "next/navigation";
-import {
-  isDemoWorkspace,
-  requireAuthenticatedWorkspace,
-} from "@/server/store/memory-repository";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +8,8 @@ export default async function OnboardingLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     redirect("/painel");
   }
   return <>{children}</>;

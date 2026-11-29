@@ -1313,32 +1313,15 @@ export async function hydrateUserFromD1ByEmail(
 export async function getAuthenticatedWorkspace(): Promise<UserWorkspaceData | null> {
   const cookieStore = await cookies();
 
-  // 1. Conta real via rf_session_id (reidrata do Cloudflare D1 por token_hash em cold start)
+  // 1. Conta real via rf_session_id: lê sempre do Cloudflare D1 (zero fonte da verdade em memória entre requisições)
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (token) {
-    const store = getMemoryStore();
-    const cachedUserId = store.sessions.get(token);
-    if (cachedUserId && cachedUserId !== DEMO_USER_ID) {
-      const ws = store.usersById.get(cachedUserId);
-      if (ws) return ws;
-    }
     try {
       const sessionRow = await ormFindSession(token);
       if (sessionRow && sessionRow.userId !== DEMO_USER_ID) {
         const hydrated = await ormLoadUserWorkspace(sessionRow.userId);
         if (hydrated) {
-          const ws = mapHydratedD1Workspace(hydrated);
-          store.usersById.set(ws.profile.id, ws);
-          store.userIdByEmail.set(
-            ws.profile.email.toLowerCase(),
-            ws.profile.id
-          );
-          store.sessions.set(token, ws.profile.id);
-          store.sessionCreatedAt.set(
-            token,
-            new Date(sessionRow.createdAt).getTime() || Date.now()
-          );
-          return ws;
+          return mapHydratedD1Workspace(hydrated);
         }
       }
     } catch {

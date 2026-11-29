@@ -1,11 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { DEMO_READONLY_CODE, DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  getAuthenticatedWorkspace,
-  invalidateUserWorkspaceCache,
-  isDemoWorkspace,
-} from "@/server/store/memory-repository";
+import { getAuthenticatedRequestContext } from "@/server/db/request-context";
+import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
 import {
   checkSlidingRateLimit,
   sanitizePlainText,
@@ -25,11 +22,11 @@ const hydratePayloadSchema = z.object({
 });
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const ws = await getAuthenticatedWorkspace();
-  if (!ws) {
+  const ctx = await getAuthenticatedRequestContext();
+  if (!ctx) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   }
-  if (isDemoWorkspace(ws)) {
+  if (ctx.isDemo) {
     return NextResponse.json(
       { error: DEMO_READONLY_ERROR, code: DEMO_READONLY_CODE },
       { status: 403, headers: { "Cache-Control": "private, no-store" } }
@@ -51,7 +48,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const rl = checkSlidingRateLimit(`book-hydrate:${ws.profile.id}`, 120);
+  const rl = checkSlidingRateLimit(`book-hydrate:${ctx.userId}`, 120);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: `Aguarde ${rl.retryAfterSeconds}s.` },
@@ -68,22 +65,36 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     signal: request.signal,
   });
 
-  // Persiste no acervo do servidor quando há editionId válido (sobrevive a recarregamentos),
+  // Persiste no D1 quando há editionId válido (sobrevive a cold starts),
   // mas NUNCA sobrescreve uma capa travada manualmente pelo usuário (`coverLocked = true`).
   let spineColor: string | null = null;
   let spineAccent: string | null = null;
-  let mutated = false;
+
   if (parsed.data.editionId && result.coverUrl) {
-    const edition = ws.editions.find((e) => e.id === parsed.data.editionId);
-    if (edition) {
-      if (edition.ownerId && edition.ownerId !== ws.profile.id) {
+    const [editions, itemsRes] = await Promise.all([
+      ctx.repo.getEditions(),
+      ctx.repo.getLibraryItemsWithCoverOverrides(),
+    ]);
+    const rawEd = editions.find((e) => e.id === parsed.data.editionId);
+    if (rawEd) {
+      if (rawEd.ownerId && rawEd.ownerId !== ctx.userId) {
         return NextResponse.json(
           { error: "Sem permissão para alterar esta edição." },
           { status: 403 }
         );
       }
 
-      // Extrai paleta antes de mutar e revalida coverLocked após o await para evitar condição de corrida com escolha manual
+      const ov = itemsRes.coverByEditionId.get(rawEd.id);
+      const edition = {
+        ...rawEd,
+        coverUrl: ov?.coverUrl ?? rawEd.coverUrl,
+        coverSource: ov?.coverSource ?? rawEd.coverSource,
+        coverLocked: Boolean(ov?.coverLocked || rawEd.coverLocked),
+        coverSelectedAt: ov?.coverSelectedAt ?? rawEd.coverSelectedAt,
+        coverColor: ov?.spineColor ?? rawEd.coverColor,
+        coverAccentColor: ov?.spineAccent ?? rawEd.coverAccentColor,
+      };
+
       const canHydrateCover = !edition.coverLocked && !edition.coverUrl;
       const targetCoverForPalette = canHydrateCover
         ? result.coverUrl
@@ -101,40 +112,58 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         );
       }
 
-      if (!edition.coverLocked && !edition.coverUrl) {
-        edition.coverUrl = result.coverUrl;
+      let mutated = false;
+      const nextEdition = { ...edition };
+      if (!nextEdition.coverLocked && !nextEdition.coverUrl) {
+        nextEdition.coverUrl = result.coverUrl;
         mutated = true;
       }
-      if ((!edition.pages || edition.pages <= 0) && result.pages) {
-        edition.pages = result.pages;
+      if ((!nextEdition.pages || nextEdition.pages <= 0) && result.pages) {
+        nextEdition.pages = result.pages;
         mutated = true;
       }
-      if (extractedPalette && !edition.coverLocked) {
-        if (!edition.coverColor) {
-          edition.coverColor = clampPaperHsl(extractedPalette.spineColor);
+      if (extractedPalette && !nextEdition.coverLocked) {
+        if (!nextEdition.coverColor) {
+          nextEdition.coverColor = clampPaperHsl(extractedPalette.spineColor);
           mutated = true;
         }
-        if (!edition.coverAccentColor) {
-          edition.coverAccentColor = clampPaperHsl(
+        if (!nextEdition.coverAccentColor) {
+          nextEdition.coverAccentColor = clampPaperHsl(
             extractedPalette.spineAccent
           );
           mutated = true;
         }
       }
-      if (edition.coverColor && !edition.coverAccentColor) {
-        edition.coverAccentColor = deriveSpineAccentHex(
-          edition.coverColor,
-          edition.id
+      if (nextEdition.coverColor && !nextEdition.coverAccentColor) {
+        nextEdition.coverAccentColor = deriveSpineAccentHex(
+          nextEdition.coverColor,
+          nextEdition.id
         );
         mutated = true;
       }
-      spineColor = edition.coverColor ?? null;
-      spineAccent = edition.coverAccentColor ?? null;
-    }
-  }
 
-  if (mutated) {
-    invalidateUserWorkspaceCache(ws.profile.id);
+      spineColor = nextEdition.coverColor ?? null;
+      spineAccent = nextEdition.coverAccentColor ?? null;
+
+      if (mutated) {
+        const affectedItems = itemsRes.items.filter(
+          (it) => it.editionId === nextEdition.id
+        );
+        await ctx.repo.batchUpdateEditionCovers({
+          editions: [nextEdition],
+          itemCoverUpdates: affectedItems.map((it) => ({
+            itemId: it.id,
+            coverUrl: nextEdition.coverUrl ?? null,
+            coverSource: nextEdition.coverSource ?? null,
+            coverLocked: Boolean(nextEdition.coverLocked),
+            coverSelectedAt: nextEdition.coverSelectedAt ?? null,
+            spineColor,
+            spineAccent,
+          })),
+        });
+        evictLegacyMemoryUser(ctx.userId);
+      }
+    }
   }
 
   return NextResponse.json(

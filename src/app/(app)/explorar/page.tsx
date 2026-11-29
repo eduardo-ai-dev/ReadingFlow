@@ -9,7 +9,10 @@ import {
 import { getAllEnrichedItems } from "@/features/shelves/queries";
 import { getWishlistOverview } from "@/features/wishlist/queries";
 import { pickWishlistSuggestions } from "@/features/suggestions/rules";
-import { requireAuthenticatedWorkspace } from "@/server/store/memory-repository";
+import {
+  loadRequestReadings,
+  requireAuthenticatedRequestContext,
+} from "@/server/db/request-context";
 import {
   ExplorarSearchAndDiscoveryClient,
   type ExplorarSearchItem,
@@ -43,8 +46,11 @@ const GENRE_ACCENT_VARS = [
 ] as const;
 
 export default async function ExplorarPage() {
-  const [ws, allItems, wishlistOverview] = await Promise.all([
-    requireAuthenticatedWorkspace(),
+  const ctx = await requireAuthenticatedRequestContext();
+  const [readings, allItems, wishlistOverview] = await Promise.all([
+    ctx.isDemo
+      ? Promise.resolve(ctx.demoWorkspace.readings)
+      : loadRequestReadings(ctx.userId),
     getAllEnrichedItems(),
     getWishlistOverview(),
   ]);
@@ -69,7 +75,7 @@ export default async function ExplorarPage() {
     })),
     {
       ownedWorkIds,
-      readings: ws.readings,
+      readings,
     }
   );
 

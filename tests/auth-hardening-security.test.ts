@@ -38,6 +38,7 @@ import {
   SESSION_COOKIE_NAME,
   getMemoryStore,
 } from "@/server/store/memory-repository";
+import { ormCreateSession, ormFindSession } from "@/server/db/orm-repository";
 import { getAuthSecurityConfig } from "@/server/security/auth-config";
 import {
   computeAccountHmac,
@@ -731,9 +732,10 @@ describe("Segurança de login: credential stuffing, anti-enumeração, Argon2id,
       const store = getMemoryStore();
       const userId = store.userIdByEmail.get(userEmail)!;
       const currentSession = cookieJar.get(SESSION_COOKIE_NAME)!;
-      // Cria outra sessão ativa de outro dispositivo
+      // Cria outra sessão ativa de outro dispositivo no D1
       const otherDeviceSession = "sess-outro-dispositivo-xyz";
       store.sessions.set(otherDeviceSession, userId);
+      await ormCreateSession(otherDeviceSession, userId);
 
       // 2. Troca de senha com senha atual errada falha
       const badChange = await changePasswordAction({
@@ -751,8 +753,8 @@ describe("Segurança de login: credential stuffing, anti-enumeração, Argon2id,
       if (goodChange.ok) {
         expect(goodChange.revokedOtherSessions).toBe(1);
       }
-      expect(store.sessions.has(otherDeviceSession)).toBe(false);
-      expect(store.sessions.has(currentSession)).toBe(true);
+      expect(await ormFindSession(otherDeviceSession)).toBeNull();
+      expect(await ormFindSession(currentSession)).not.toBeNull();
       expect(
         getDispatchedAuthMailsForTests().some(
           (m) => m.kind === "password_changed_notice"

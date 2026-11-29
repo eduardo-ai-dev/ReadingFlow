@@ -2,10 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookMarked, Flame } from "lucide-react";
-import {
-  DEMO_USER_ID,
-  requireAuthenticatedWorkspace,
-} from "@/server/store/memory-repository";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
 import { getReadingsOverview } from "@/features/reading/queries";
 import { getEvaluatedGoals } from "@/features/goals/queries";
 import { getStatisticsView } from "@/features/stats/queries";
@@ -889,9 +886,9 @@ async function DashboardSecondaryBand({
 }
 
 export default async function DashboardPage() {
-  const ws = await requireAuthenticatedWorkspace();
-  const userTimezone = ws.profile.timezone || "America/Sao_Paulo";
-  const isDemoAccount = ws.profile.id === DEMO_USER_ID;
+  const ctx = await requireAuthenticatedRequestContext();
+  const userTimezone = ctx.profile.timezone || "America/Sao_Paulo";
+  const isDemoAccount = ctx.isDemo;
 
   // Dispara todas as consultas em paralelo imediatamente e faz streaming por bloco via Suspense
   const onboardingGuidePromise = getOnboardingGuideSummary();

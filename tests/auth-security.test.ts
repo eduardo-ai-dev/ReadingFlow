@@ -29,6 +29,7 @@ import {
   signUpAction,
 } from "@/features/auth/actions";
 import { getMemoryStore } from "@/server/store/memory-repository";
+import { ormFindSession, ormFindUserByEmail } from "@/server/db/orm-repository";
 
 describe("Segurança de autenticação — hash scrypt e recuperação com token único", () => {
   it("gera hashes scrypt únicos com sal e nunca armazena senha em texto puro", () => {
@@ -96,10 +97,15 @@ describe("Segurança de autenticação — hash scrypt e recuperação com token
       password: newPass,
     });
     expect(validReset.ok).toBe(true);
-    expect(verifyPassword(newPass, ws.passwordHashSim)).toBe(true);
-    expect(verifyPassword(initialPass, ws.passwordHashSim)).toBe(false);
+    const updatedDbUser = await ormFindUserByEmail(email);
+    expect(updatedDbUser).not.toBeNull();
+    expect(verifyPassword(newPass, updatedDbUser!.passwordHash)).toBe(true);
+    expect(verifyPassword(initialPass, updatedDbUser!.passwordHash)).toBe(
+      false
+    );
 
-    // Todas as sessões anteriores devem ter sido revogadas
+    // Todas as sessões anteriores devem ter sido revogadas no D1
+    expect(await ormFindSession(activeSessionToken)).toBeNull();
     expect(store.sessions.has(activeSessionToken)).toBe(false);
 
     // Token não pode ser reutilizado (uso único)

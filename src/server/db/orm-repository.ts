@@ -156,13 +156,24 @@ export async function ormDeleteUser(id: string, accountHmac?: string) {
     ...(accountHmac
       ? [
           d1
-            .prepare("DELETE FROM auth_login_attempts WHERE account_hmac = ?")
+            .prepare(
+              "DELETE FROM auth_login_attempts WHERE scope_key = ? OR scope_key LIKE ?"
+            )
+            .bind(accountHmac, `%:${accountHmac}`),
+          d1
+            .prepare("DELETE FROM auth_attack_events WHERE account_hmac = ?")
             .bind(accountHmac),
+          d1
+            .prepare(
+              "DELETE FROM auth_secrets WHERE user_id = ? OR account_hmac = ?"
+            )
+            .bind(userId, accountHmac),
         ]
-      : []),
+      : [
+          d1.prepare("DELETE FROM auth_secrets WHERE user_id = ?").bind(userId),
+        ]),
     d1.prepare("DELETE FROM undo_snapshots WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM import_jobs WHERE user_id = ?").bind(userId),
-    d1.prepare("DELETE FROM auth_secrets WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM user_settings WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
     d1.prepare("DELETE FROM wishlist WHERE user_id = ?").bind(userId),
@@ -240,6 +251,27 @@ export async function ormDeleteSessionsByUserId(userId: string) {
   await db
     .delete(sessionsTable)
     .where(eq(sessionsTable.userId, assertNonEmptyUserId(userId)));
+}
+
+export async function ormDeleteOtherSessions(
+  userId: string,
+  keepRawToken?: string
+): Promise<number> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const d1 = getD1Database();
+  if (!keepRawToken) {
+    const res = await d1
+      .prepare("DELETE FROM sessions WHERE user_id = ?")
+      .bind(safeUserId)
+      .run();
+    return Number(res.meta?.changes ?? 0);
+  }
+  const keepHash = hashSessionToken(keepRawToken);
+  const res = await d1
+    .prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
+    .bind(safeUserId, keepHash)
+    .run();
+  return Number(res.meta?.changes ?? 0);
 }
 
 // ============================================================================

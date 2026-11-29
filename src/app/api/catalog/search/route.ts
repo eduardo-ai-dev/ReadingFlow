@@ -1,10 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { DEMO_READONLY_CODE, DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  getAuthenticatedWorkspace,
-  isDemoWorkspace,
-} from "@/server/store/memory-repository";
+import { getAuthenticatedRequestContext } from "@/server/db/request-context";
 import { getServerEnv } from "@/lib/env";
 import { checkSlidingRateLimit } from "@/server/security/sanitize";
 import {
@@ -31,14 +28,14 @@ const searchQuerySchema = z.object({
 const PRIVATE_NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const ws = await getAuthenticatedWorkspace();
-  if (!ws) {
+  const ctx = await getAuthenticatedRequestContext();
+  if (!ctx) {
     return NextResponse.json(
       { error: "Não autenticado." },
       { status: 401, headers: PRIVATE_NO_STORE }
     );
   }
-  if (isDemoWorkspace(ws)) {
+  if (ctx.isDemo) {
     return NextResponse.json(
       { error: DEMO_READONLY_ERROR, code: DEMO_READONLY_CODE },
       { status: 403, headers: PRIVATE_NO_STORE }
@@ -57,7 +54,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const env = getServerEnv();
   const rl = checkSlidingRateLimit(
-    `book-search:${ws.profile.id}`,
+    `book-search:${ctx.userId}`,
     env.RATE_LIMIT_MAX_PER_MINUTE
   );
   if (!rl.allowed) {

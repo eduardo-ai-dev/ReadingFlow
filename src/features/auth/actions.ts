@@ -14,23 +14,16 @@ import {
   SESSION_COOKIE_NAME,
   createDefaultShelves,
   createDefaultUserSettings,
-  ensureWorkspaceSettings,
   evictLegacyMemoryUser,
-  getAuthenticatedWorkspace,
   getMemoryStore,
   hydrateUserFromD1ByEmail,
   invalidateUserWorkspaceCache,
-  isDemoWorkspace,
-  requireAuthenticatedWorkspace,
 } from "@/server/store/memory-repository";
+import { deleteAllUploadedCoversForUser } from "@/server/store/uploaded-covers";
 import {
   getAuthenticatedRequestContext,
   requireAuthenticatedRequestContext,
 } from "@/server/db/request-context";
-import {
-  mapSettingsRowToUserSettings,
-  ormGetUndoSnapshot,
-} from "@/server/db/orm-repository";
 import { executeD1Undo } from "@/server/db/undo-manager";
 import {
   ambientPreferencesSchema,
@@ -102,14 +95,19 @@ import {
 } from "@/server/security/auth-throttle";
 import { formatDateInTimezone } from "@/lib/dates";
 import {
+  mapSettingsRowToUserSettings,
+  mapUserRowToProfile,
   ormCreateSession,
+  ormDeleteOtherSessions,
   ormDeleteSession,
   ormDeleteSessionsByUserId,
   ormCreateUser,
+  ormFindSession,
   ormFindUserByEmail,
+  ormFindUserById,
+  ormGetUserSettings,
   ormInsertShelves,
   ormUpdateUser,
-  ormDeleteUser,
 } from "@/server/db/orm-repository";
 
 const UNIFORM_INVALID_CREDENTIALS_ERROR = "E-mail ou senha incorretos.";
@@ -226,10 +224,10 @@ async function createSessionCookie(
 
   const token = crypto.randomBytes(24).toString("hex");
   const maxAge = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
+  await ormCreateSession(token, userId, maxAge * 1000);
   const store = getMemoryStore();
   store.sessions.set(token, userId);
   store.sessionCreatedAt.set(token, Date.now());
-  await ormCreateSession(token, userId, maxAge * 1000).catch(() => {});
 
   const cookieStore = await cookies();
 
@@ -256,15 +254,19 @@ async function createSessionCookie(
   // Garante isolamento: login real sempre remove eventual cookie de demonstração
   cookieStore.delete(DEMO_SESSION_COOKIE_NAME);
 
-  // Sincroniza os cookies com as preferências salvas no perfil do usuário (valendo entre dispositivos)
-  const ws = store.usersById.get(userId);
-  if (ws) {
-    const settings = ensureWorkspaceSettings(ws);
+  // Sincroniza os cookies com as preferências salvas no D1 (valendo entre dispositivos e cold starts)
+  const [userRow, settingsRow] = await Promise.all([
+    ormFindUserById(userId),
+    ormGetUserSettings(userId),
+  ]);
+  if (userRow) {
+    const profile = mapUserRowToProfile(userRow);
+    const settings = mapSettingsRowToUserSettings(settingsRow, profile);
     await writeThemePreferenceCookies({
-      theme: ws.profile.theme ?? settings.theme,
-      density: ws.profile.density ?? settings.density,
-      motion: ws.profile.motion ?? settings.motion,
-      fx: ws.profile.fx ?? settings.fx,
+      theme: settings.theme ?? profile.theme,
+      density: settings.density ?? profile.density,
+      motion: settings.motion ?? profile.motion,
+      fx: settings.fx ?? profile.fx,
     });
   }
 
@@ -795,8 +797,8 @@ export async function signUpAction(
     acceptedTermsVersion: CURRENT_TERMS_VERSION,
     acceptedTermsAt: nowIso,
     createdAt: nowIso,
-  }).catch(() => {});
-  await ormInsertShelves(defaultShelves).catch(() => {});
+  });
+  await ormInsertShelves(defaultShelves);
 
   logAuthEvent({
     event: "signup_requested",
@@ -892,9 +894,9 @@ export async function requestPasswordResetAction(
     };
   }
 
-  const store = getMemoryStore();
-  const userId = store.userIdByEmail.get(emailKey);
-  if (userId && store.usersById.has(userId)) {
+  const dbUser = await ormFindUserByEmail(emailKey);
+  const userId = dbUser?.id;
+  if (userId) {
     // Segredo de recuperação armazenado com Argon2id + sal aleatório (nunca logado em texto puro)
     const issued = await issueOneTimeAuthSecret({
       purpose: "password_reset",
@@ -1009,8 +1011,7 @@ export async function resetPasswordAction(
   }
 
   const store = getMemoryStore();
-  const userId = store.userIdByEmail.get(emailKey);
-  const ws = userId ? store.usersById.get(userId) : undefined;
+  const dbUser = await ormFindUserByEmail(emailKey);
 
   // 1. Verifica token Argon2id em auth_secrets
   const argonCheck = await consumeOneTimeAuthSecret({
@@ -1021,12 +1022,12 @@ export async function resetPasswordAction(
 
   // 2. Fallback legado compatível apenas para registros antigos em memória já emitidos
   let legacyMatched = false;
-  if (!argonCheck.valid && ws) {
+  if (!argonCheck.valid && dbUser) {
     const legacyHash = hashResetToken(parsed.data.token);
     const legacyRecord = store.passwordResetTokens.get(legacyHash);
     if (
       legacyRecord &&
-      legacyRecord.userId === ws.profile.id &&
+      legacyRecord.userId === dbUser.id &&
       legacyRecord.expiresAtMs > Date.now()
     ) {
       store.passwordResetTokens.delete(legacyHash);
@@ -1037,9 +1038,8 @@ export async function resetPasswordAction(
   }
 
   if (
-    !ws ||
-    (!legacyMatched &&
-      (!argonCheck.valid || argonCheck.userId !== ws.profile.id))
+    !dbUser ||
+    (!legacyMatched && (!argonCheck.valid || argonCheck.userId !== dbUser.id))
   ) {
     recordAuthFailureAtomic({
       accountHmac,
@@ -1064,20 +1064,18 @@ export async function resetPasswordAction(
   }
 
   const nextHash = await hashPasswordAsync(parsed.data.password);
-  ws.passwordHashSim = nextHash;
 
   // Revoga todas as sessões ativas do usuário após redefinição de senha
   for (const [sessionToken, uid] of store.sessions.entries()) {
-    if (uid === ws.profile.id) {
+    if (uid === dbUser.id) {
       store.sessions.delete(sessionToken);
       store.sessionCreatedAt.delete(sessionToken);
     }
   }
 
-  await ormUpdateUser(ws.profile.id, { passwordHash: nextHash }).catch(
-    () => {}
-  );
-  await ormDeleteSessionsByUserId(ws.profile.id).catch(() => {});
+  await ormUpdateUser(dbUser.id, { passwordHash: nextHash });
+  await ormDeleteSessionsByUserId(dbUser.id);
+  evictLegacyMemoryUser(dbUser.id);
 
   recordAuthSuccessAtomic({
     accountHmac,
@@ -1087,7 +1085,7 @@ export async function resetPasswordAction(
 
   await dispatchAuthEmail({
     kind: "password_changed_notice",
-    toEmail: ws.profile.email,
+    toEmail: dbUser.email,
     accountHmac,
     requestId: ctx.requestId,
     clientIp: ctx.clientIp,
@@ -1129,8 +1127,8 @@ export async function changePasswordAction(
 > {
   const startedAtMs = performance.now();
   const ctx = await readSafeRequestContext(internalContext);
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const authCtx = await requireAuthenticatedRequestContext();
+  if (authCtx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR, statusCode: 403 };
   }
 
@@ -1144,14 +1142,25 @@ export async function changePasswordAction(
     };
   }
 
+  const userRow = await ormFindUserById(authCtx.userId);
+  if (!userRow) {
+    await equalizeAuthResponseTime(startedAtMs);
+    return { ok: false, error: "Conta não encontrada.", statusCode: 401 };
+  }
+
   const cookieStore = await cookies();
   const currentSessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const store = getMemoryStore();
-  const accountHmac = computeAccountHmac(ws.profile.email);
+  const accountHmac = computeAccountHmac(userRow.email);
 
-  const sessionCreatedMs = currentSessionToken
-    ? (store.sessionCreatedAt.get(currentSessionToken) ?? 0)
-    : 0;
+  const sessionRow = currentSessionToken
+    ? await ormFindSession(currentSessionToken)
+    : null;
+  const sessionCreatedMs = sessionRow
+    ? new Date(sessionRow.createdAt).getTime()
+    : currentSessionToken
+      ? (store.sessionCreatedAt.get(currentSessionToken) ?? 0)
+      : 0;
   const hasRecentSession =
     sessionCreatedMs > 0 &&
     Date.now() - sessionCreatedMs <= RECENT_SESSION_WINDOW_MS;
@@ -1159,7 +1168,7 @@ export async function changePasswordAction(
   if (parsed.data.currentPassword) {
     const validCurrent = await verifyPasswordAsync(
       parsed.data.currentPassword,
-      ws.passwordHashSim
+      userRow.passwordHash
     );
     if (!validCurrent) {
       logAuthEvent({
@@ -1198,26 +1207,23 @@ export async function changePasswordAction(
   }
 
   const nextHash = await hashPasswordAsync(parsed.data.newPassword);
-  ws.passwordHashSim = nextHash;
+  await ormUpdateUser(authCtx.userId, { passwordHash: nextHash });
+  const revokedOtherSessions = await ormDeleteOtherSessions(
+    authCtx.userId,
+    currentSessionToken
+  );
 
-  // Encerra todas as OUTRAS sessões do usuário, mantendo apenas a sessão atual
-  let revokedOtherSessions = 0;
   for (const [sessionToken, uid] of Array.from(store.sessions.entries())) {
-    if (uid === ws.profile.id && sessionToken !== currentSessionToken) {
+    if (uid === authCtx.userId && sessionToken !== currentSessionToken) {
       store.sessions.delete(sessionToken);
       store.sessionCreatedAt.delete(sessionToken);
-      await ormDeleteSession(sessionToken).catch(() => {});
-      revokedOtherSessions += 1;
     }
   }
-
-  await ormUpdateUser(ws.profile.id, { passwordHash: nextHash }).catch(
-    () => {}
-  );
+  evictLegacyMemoryUser(authCtx.userId);
 
   await dispatchAuthEmail({
     kind: "password_changed_notice",
-    toEmail: ws.profile.email,
+    toEmail: userRow.email,
     accountHmac,
     requestId: ctx.requestId,
     clientIp: ctx.clientIp,
@@ -1301,9 +1307,9 @@ export async function requestMagicLinkAction(
     };
   }
 
-  const store = getMemoryStore();
-  const userId = store.userIdByEmail.get(emailKey);
-  if (userId && store.usersById.has(userId)) {
+  const dbUser = await ormFindUserByEmail(emailKey);
+  const userId = dbUser?.id;
+  if (userId) {
     const issued = await issueOneTimeAuthSecret({
       purpose: "magic_link_otp",
       accountHmac,
@@ -1388,9 +1394,7 @@ export async function verifyMagicLinkAction(
     };
   }
 
-  const store = getMemoryStore();
-  const userId = store.userIdByEmail.get(emailKey);
-  const ws = userId ? store.usersById.get(userId) : undefined;
+  const dbUser = await ormFindUserByEmail(emailKey);
 
   const check = await consumeOneTimeAuthSecret({
     purpose: "magic_link_otp",
@@ -1398,7 +1402,7 @@ export async function verifyMagicLinkAction(
     rawSecret: parsed.data.code,
   });
 
-  if (!ws || !check.valid || check.userId !== ws.profile.id) {
+  if (!dbUser || !check.valid || check.userId !== dbUser.id) {
     const failure = recordAuthFailureAtomic({
       accountHmac,
       clientIp: ctx.clientIp,
@@ -1428,13 +1432,12 @@ export async function verifyMagicLinkAction(
     };
   }
 
-  ws.emailConfirmed = true;
   recordAuthSuccessAtomic({
     accountHmac,
     clientIp: ctx.clientIp,
     knownDeviceId: ctx.knownDeviceId,
   });
-  await createSessionCookie(ws.profile.id, true, ctx.knownDeviceId);
+  await createSessionCookie(dbUser.id, true, ctx.knownDeviceId);
   revalidatePath("/", "layout");
 
   logAuthEvent({
@@ -1447,7 +1450,7 @@ export async function verifyMagicLinkAction(
   });
 
   await equalizeAuthResponseTime(startedAtMs);
-  return { ok: true, needsOnboarding: !ws.profile.onboardingCompleted };
+  return { ok: true, needsOnboarding: !dbUser.onboardingCompleted };
 }
 
 export async function completeOnboardingAction(rawInput: {
@@ -1765,10 +1768,10 @@ export async function signOutAction(): Promise<{ ok: true }> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (token) {
+    await ormDeleteSession(token);
     const store = getMemoryStore();
     store.sessions.delete(token);
     store.sessionCreatedAt.delete(token);
-    await ormDeleteSession(token).catch(() => {});
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
   cookieStore.delete(DEMO_SESSION_COOKIE_NAME);
@@ -1781,8 +1784,8 @@ export async function deleteMyAccountAction(rawInput: {
 }): Promise<
   { ok: true; retentionNotice: string } | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = deleteAccountSchema.safeParse(rawInput);
@@ -1795,19 +1798,32 @@ export async function deleteMyAccountAction(rawInput: {
     };
   }
 
-  await ormDeleteUser(ws.profile.id).catch(() => {});
-
-  if (ws.uploadedCovers) {
-    ws.uploadedCovers = {};
+  const accountHmac = computeAccountHmac(ctx.profile.email);
+  try {
+    await ctx.repo.deleteUser(accountHmac);
+  } catch (err) {
+    console.error(
+      "[auth/deleteMyAccountAction] Falha ao excluir conta no D1:",
+      {
+        userId: ctx.userId,
+        message: err instanceof Error ? err.message : String(err),
+      }
+    );
+    return {
+      ok: false,
+      error:
+        "Não foi possível excluir sua conta agora. Tente novamente em instantes.",
+    };
   }
-  invalidateUserWorkspaceCache(ws.profile.id);
+
+  deleteAllUploadedCoversForUser(ctx.userId);
+  invalidateUserWorkspaceCache(ctx.userId);
 
   const store = getMemoryStore();
-  store.userIdByEmail.delete(ws.profile.email.toLowerCase());
-  store.usersById.delete(ws.profile.id);
-
+  store.userIdByEmail.delete(ctx.profile.email.toLowerCase());
+  store.usersById.delete(ctx.userId);
   for (const [token, uid] of store.sessions.entries()) {
-    if (uid === ws.profile.id) {
+    if (uid === ctx.userId) {
       store.sessions.delete(token);
       store.sessionCreatedAt.delete(token);
     }
@@ -1833,40 +1849,15 @@ export async function undoLastAction(): Promise<
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
 
-  const d1Snap = await ormGetUndoSnapshot(ctx.userId);
-  const ws = await requireAuthenticatedWorkspace();
-  const legacyTs = ws.lastUndoAction?.createdAtMs ?? -1;
-  const d1Ts = d1Snap?.createdAtMs ?? -1;
-
-  if (d1Snap && d1Ts >= legacyTs) {
-    const d1Undo = await executeD1Undo(ctx.userId);
-    if (d1Undo.ok) {
-      evictLegacyMemoryUser(ctx.userId);
-      revalidatePath("/", "layout");
-      return { ok: true, message: `Desfeito: ${d1Undo.undoneLabel}` };
-    }
-  }
-
-  if (!ws.lastUndoAction) {
+  const d1Undo = await executeD1Undo(ctx.userId);
+  if (!d1Undo.ok) {
     return {
       ok: false,
       error: "Nenhuma ação recente disponível para desfazer.",
     };
   }
-  const label = ws.lastUndoAction.label;
-  const snap = ws.lastUndoAction.restoreSnapshot;
-  ws.works = snap.works;
-  ws.editions = snap.editions;
-  ws.shelves = snap.shelves;
-  ws.items = snap.items;
-  ws.wishlist = snap.wishlist;
-  ws.readings = snap.readings;
-  ws.reviews = snap.reviews;
-  ws.goals = snap.goals;
-  ws.importJobs = snap.importJobs;
-  ws.lastUndoAction = undefined;
-  invalidateUserWorkspaceCache(ws.profile.id);
 
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
-  return { ok: true, message: `Desfeito: ${label}` };
+  return { ok: true, message: `Desfeito: ${d1Undo.undoneLabel}` };
 }

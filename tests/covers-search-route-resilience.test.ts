@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mockGetAuthenticatedWorkspace = vi.fn();
-const mockIsDemoWorkspace = vi.fn();
+const mockGetAuthenticatedRequestContext = vi.fn();
 const mockSearchBookCovers = vi.fn();
 
-vi.mock("@/server/store/memory-repository", () => ({
-  getAuthenticatedWorkspace: () => mockGetAuthenticatedWorkspace(),
-  isDemoWorkspace: (ws: unknown) => mockIsDemoWorkspace(ws),
+vi.mock("@/server/db/request-context", () => ({
+  getAuthenticatedRequestContext: () => mockGetAuthenticatedRequestContext(),
 }));
 
 vi.mock("@/server/catalog/cover-search", async (importOriginal) => {
@@ -23,13 +21,13 @@ import { GET } from "@/app/api/covers/search/route";
 
 describe("Degradação graciosa da rota GET /api/covers/search (sem HTTP 500)", () => {
   beforeEach(() => {
-    mockGetAuthenticatedWorkspace.mockReset();
-    mockIsDemoWorkspace.mockReset();
+    mockGetAuthenticatedRequestContext.mockReset();
     mockSearchBookCovers.mockReset();
-    mockGetAuthenticatedWorkspace.mockResolvedValue({
+    mockGetAuthenticatedRequestContext.mockResolvedValue({
+      isDemo: false,
+      userId: "user-route-test-1",
       profile: { id: "user-route-test-1" },
     });
-    mockIsDemoWorkspace.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -84,9 +82,9 @@ describe("Degradação graciosa da rota GET /api/covers/search (sem HTTP 500)", 
     expect(JSON.stringify(errSpy.mock.calls)).not.toContain("SUPER_SECRET");
   });
 
-  it("retorna HTTP 200 com fallback controlado quando getAuthenticatedWorkspace lança exceção inesperada", async () => {
+  it("retorna HTTP 200 com fallback controlado quando getAuthenticatedRequestContext lança exceção inesperada", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockGetAuthenticatedWorkspace.mockRejectedValueOnce(
+    mockGetAuthenticatedRequestContext.mockRejectedValueOnce(
       new Error("Transient D1 error")
     );
 
@@ -113,10 +111,11 @@ describe("Degradação graciosa da rota GET /api/covers/search (sem HTTP 500)", 
   });
 
   it("permite GET /api/covers/search em sessão demonstrativa em modo somente leitura, ignorando nocache=1 e sem gravar cache", async () => {
-    mockGetAuthenticatedWorkspace.mockResolvedValueOnce({
+    mockGetAuthenticatedRequestContext.mockResolvedValueOnce({
+      isDemo: true,
+      userId: "user-demo-acervo",
       profile: { id: "user-demo-acervo" },
     });
-    mockIsDemoWorkspace.mockReturnValueOnce(true);
     mockSearchBookCovers.mockResolvedValueOnce({
       candidates: [],
       degraded: false,
