@@ -553,17 +553,27 @@ export async function executeD1Undo(
         stmts.push(
           d1
             .prepare(
-              `UPDATE reviews SET rating = ?, narration_rating = ?, body = ?, is_private = ?, updated_at = ?
-               WHERE id = ? AND user_id = ?`
+              `INSERT INTO reviews (
+                id, user_id, work_id, rating, narration_rating, body, is_private, import_batch_id, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                rating = excluded.rating,
+                narration_rating = excluded.narration_rating,
+                body = excluded.body,
+                is_private = excluded.is_private,
+                updated_at = excluded.updated_at`
             )
             .bind(
+              rev.id,
+              userId,
+              rev.workId,
               rev.rating,
               rev.narrationRating ?? null,
               rev.body ?? null,
               rev.isPrivate ? 1 : 0,
+              rev.importBatchId ?? null,
               rev.updatedAt,
-              rev.id,
-              userId
+              rev.updatedAt
             )
         );
       } else {

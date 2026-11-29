@@ -3,11 +3,9 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  isDemoWorkspace,
-  requireAuthenticatedWorkspace,
-  saveUndoSnapshot,
-} from "@/server/store/memory-repository";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
+import { recordD1UndoSnapshot } from "@/server/db/undo-manager";
+import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
 import {
   deleteReviewSchema,
   upsertReviewSchema,
@@ -17,8 +15,8 @@ import { sanitizePlainText } from "@/server/security/sanitize";
 export async function upsertReviewAction(
   rawInput: unknown
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = upsertReviewSchema.safeParse(rawInput);
@@ -30,32 +28,28 @@ export async function upsertReviewAction(
   }
 
   const data = parsed.data;
-  const work = ws.works.find((w) => w.id === data.workId);
+  const [work, reviews] = await Promise.all([
+    ctx.repo.getWorkById(data.workId),
+    ctx.repo.getReviews(),
+  ]);
   if (!work) {
     return { ok: false, error: "Obra não encontrada." };
   }
 
   const nowIso = new Date().toISOString();
-  const existing = ws.reviews.find((r) => r.workId === work.id);
+  const existing = reviews.find((r) => r.workId === work.id);
 
-  if (existing) {
-    existing.rating = data.rating;
-    existing.narrationRating = data.narrationRating;
-    existing.body = data.body ? sanitizePlainText(data.body, 2000) : undefined;
-    existing.updatedAt = nowIso;
-  } else {
-    ws.reviews.push({
-      id: `rev-${crypto.randomUUID()}`,
-      userId: ws.profile.id,
-      workId: work.id,
-      rating: data.rating,
-      narrationRating: data.narrationRating,
-      body: data.body ? sanitizePlainText(data.body, 2000) : undefined,
-      isPrivate: true,
-      updatedAt: nowIso,
-    });
-  }
+  await ctx.repo.upsertReview({
+    id: existing?.id ?? `rev-${crypto.randomUUID()}`,
+    workId: work.id,
+    rating: data.rating,
+    narrationRating: data.narrationRating,
+    body: data.body ? sanitizePlainText(data.body, 2000) : undefined,
+    isPrivate: existing?.isPrivate ?? true,
+    updatedAt: nowIso,
+  });
 
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -63,8 +57,8 @@ export async function upsertReviewAction(
 export async function deleteReviewAction(
   rawInput: unknown
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = deleteReviewSchema.safeParse(rawInput);
@@ -72,9 +66,18 @@ export async function deleteReviewAction(
     return { ok: false, error: "Avaliação inválida." };
   }
 
-  saveUndoSnapshot(ws, "Remoção de avaliação");
-  ws.reviews = ws.reviews.filter((r) => r.workId !== parsed.data.workId);
+  const reviews = await ctx.repo.getReviews();
+  const existing = reviews.find((r) => r.workId === parsed.data.workId);
+  if (existing) {
+    await recordD1UndoSnapshot(ctx.userId, "Remoção de avaliação", {
+      kind: "review_upsert",
+      reviewId: existing.id,
+      previousReview: { ...existing },
+    });
+    await ctx.repo.deleteReview(existing.id);
+  }
 
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }

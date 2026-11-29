@@ -1,5 +1,13 @@
 import "server-only";
-import { requireAuthenticatedWorkspace } from "@/server/store/memory-repository";
+import { cache } from "react";
+import {
+  loadRequestEditions,
+  loadRequestLibraryItems,
+  loadRequestReadings,
+  loadRequestReviews,
+  loadRequestWorks,
+  requireAuthenticatedRequestContext,
+} from "@/server/db/request-context";
 import {
   computeLibraryStatistics,
   type LibraryStatistics,
@@ -8,6 +16,17 @@ import { formatDateInTimezone } from "@/lib/dates";
 
 export type StatsPreset =
   "current_year" | "current_month" | "all_time" | "custom";
+
+const loadStatsCollections = cache(async (userId: string) => {
+  const [works, editions, items, readings, reviews] = await Promise.all([
+    loadRequestWorks(userId),
+    loadRequestEditions(userId),
+    loadRequestLibraryItems(userId),
+    loadRequestReadings(userId),
+    loadRequestReviews(userId),
+  ]);
+  return { works, editions, items, readings, reviews };
+});
 
 export async function getStatisticsView(params?: {
   preset?: StatsPreset;
@@ -21,8 +40,9 @@ export async function getStatisticsView(params?: {
   countRereads: boolean;
   stats: LibraryStatistics;
 }> {
-  const ws = await requireAuthenticatedWorkspace();
-  const todayYmd = formatDateInTimezone(new Date(), ws.profile.timezone);
+  const ctx = await requireAuthenticatedRequestContext();
+  const profile = ctx.profile;
+  const todayYmd = formatDateInTimezone(new Date(), profile.timezone);
   const year = todayYmd.slice(0, 4);
   const yearMonth = todayYmd.slice(0, 7);
 
@@ -41,24 +61,34 @@ export async function getStatisticsView(params?: {
     periodEndYmd = params.endYmd;
   }
 
+  const data = ctx.isDemo
+    ? {
+        works: ctx.demoWorkspace.works,
+        editions: ctx.demoWorkspace.editions,
+        items: ctx.demoWorkspace.items,
+        readings: ctx.demoWorkspace.readings,
+        reviews: ctx.demoWorkspace.reviews,
+      }
+    : await loadStatsCollections(ctx.userId);
+
   const stats = computeLibraryStatistics({
-    works: ws.works,
-    editions: ws.editions,
-    items: ws.items,
-    readings: ws.readings,
-    reviews: ws.reviews,
-    countRereads: ws.profile.goalsCountRereads,
+    works: data.works,
+    editions: data.editions,
+    items: data.items,
+    readings: data.readings,
+    reviews: data.reviews,
+    countRereads: profile.goalsCountRereads,
     periodStartYmd,
     periodEndYmd,
-    timeZone: ws.profile.timezone,
+    timeZone: profile.timezone,
   });
 
   return {
     preset,
     periodStartYmd,
     periodEndYmd,
-    timezone: ws.profile.timezone,
-    countRereads: ws.profile.goalsCountRereads,
+    timezone: profile.timezone,
+    countRereads: profile.goalsCountRereads,
     stats,
   };
 }
