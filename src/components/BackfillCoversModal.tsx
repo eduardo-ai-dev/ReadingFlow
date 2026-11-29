@@ -35,6 +35,8 @@ export interface BackfillBookTarget {
   isbn?: string;
   spineColor?: string;
   spineAccent?: string;
+  /** Defesa em profundidade: itens com capa travada são ignorados também no cliente. */
+  coverLocked?: boolean;
 }
 
 interface PendingReviewItem {
@@ -108,8 +110,10 @@ export function BackfillCoversModal({
     lockScroll: true,
   });
 
+  const eligibleBooks = booksWithoutCover.filter((book) => !book.coverLocked);
+
   const startBackfillScan = async () => {
-    if (booksWithoutCover.length === 0) return;
+    if (eligibleBooks.length === 0) return;
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -130,9 +134,9 @@ export function BackfillCoversModal({
     const applied: string[] = [];
 
     try {
-      for (let i = 0; i < booksWithoutCover.length; i += 1) {
+      for (let i = 0; i < eligibleBooks.length; i += 1) {
         if (controller.signal.aborted) return;
-        const book = booksWithoutCover[i]!;
+        const book = eligibleBooks[i]!;
         setCurrentTitle(book.title);
 
         if (i > 0) {
@@ -292,8 +296,12 @@ export function BackfillCoversModal({
     }
   };
 
-  const handleReviewApply = async (payload: CoverSelectionPayload) => {
+  const handleReviewApply = async (
+    targetEditionId: string,
+    payload: CoverSelectionPayload
+  ) => {
     if (!currentReviewItem) return;
+    if (currentReviewItem.book.editionId !== targetEditionId) return;
     setErrorMessage(null);
 
     if (!payload.coverUrl) {
@@ -310,7 +318,7 @@ export function BackfillCoversModal({
     setSavingChoice(true);
     try {
       const res = await updateEditionCoverAction({
-        editionId: currentReviewItem.book.editionId,
+        editionId: targetEditionId,
         coverUrl: payload.coverUrl,
         coverSource: payload.coverSource,
         pageCount: payload.pageCount,
@@ -332,7 +340,7 @@ export function BackfillCoversModal({
     }
   };
 
-  if (booksWithoutCover.length === 0) {
+  if (eligibleBooks.length === 0) {
     return null;
   }
 
@@ -351,7 +359,7 @@ export function BackfillCoversModal({
         <ImageDown className="h-4 w-4" aria-hidden="true" />
         <span>Buscar capas</span>
         <span className="rounded-[var(--rf-radius-full)] bg-[var(--rf-accent-secondary-subtle)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--rf-text-accent-secondary)]">
-          {booksWithoutCover.length}
+          {eligibleBooks.length}
         </span>
       </button>
 
@@ -412,8 +420,8 @@ export function BackfillCoversModal({
                   />
                   <div className="min-w-0 flex-1">
                     <p className="font-sans text-xs font-semibold text-[var(--rf-text-primary)]">
-                      Verificando {processedCount} de {booksWithoutCover.length}{" "}
-                      {booksWithoutCover.length === 1 ? "livro" : "livros"}…
+                      Verificando {processedCount} de {eligibleBooks.length}{" "}
+                      {eligibleBooks.length === 1 ? "livro" : "livros"}…
                     </p>
                     {currentTitle ? (
                       <p className="mt-0.5 truncate font-serif text-sm italic text-[var(--rf-text-secondary)]">
@@ -426,8 +434,7 @@ export function BackfillCoversModal({
                 <div
                   role="progressbar"
                   aria-valuenow={Math.round(
-                    (processedCount / Math.max(1, booksWithoutCover.length)) *
-                      100
+                    (processedCount / Math.max(1, eligibleBooks.length)) * 100
                   )}
                   aria-valuemin={0}
                   aria-valuemax={100}
@@ -437,8 +444,7 @@ export function BackfillCoversModal({
                     className="h-full rounded-[var(--rf-radius-full)] bg-gradient-to-r from-[var(--rf-accent-secondary)] to-[var(--rf-accent-primary)] transition-all duration-300"
                     style={{
                       width: `${Math.round(
-                        (processedCount /
-                          Math.max(1, booksWithoutCover.length)) *
+                        (processedCount / Math.max(1, eligibleBooks.length)) *
                           100
                       )}%`,
                     }}
@@ -537,7 +543,12 @@ export function BackfillCoversModal({
                   initialNotice={currentReviewItem.notice}
                   autoSearch={false}
                   isSaving={savingChoice}
-                  onApply={handleReviewApply}
+                  onApply={(payload) =>
+                    void handleReviewApply(
+                      currentReviewItem.book.editionId,
+                      payload
+                    )
+                  }
                 />
               </div>
             ) : null}

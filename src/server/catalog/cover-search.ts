@@ -23,6 +23,7 @@ import {
   isAcceptableCoverDimensions,
   isDisqualifiedCoverTitle,
   isInvalidCoverPlaceholder,
+  normalizeCoverText,
   scoreCoverCandidate,
   stripBookTitleSubtitle,
   type CoverProviderAttemptDiagnostic,
@@ -154,10 +155,10 @@ function buildCacheKey(params: {
   hardcoverEnabled: boolean;
 }): string {
   return [
-    "v2",
+    "v3",
     params.isbn ?? "",
-    params.title.toLowerCase().trim(),
-    params.author.toLowerCase().trim(),
+    normalizeCoverText(params.title),
+    normalizeCoverText(params.author),
     params.format,
     params.appleEnabled ? "apple1" : "apple0",
     params.hardcoverEnabled ? "hc1" : "hc0",
@@ -375,12 +376,12 @@ export async function probeCoverImageDimensions(
     const width = meta?.width;
     const height = meta?.height;
 
-    // Descarta imagens inválidas (1x1 ou <= 2x2 pixel transparente)
+    // Descarta imagens inválidas (1x1 ou <= 10x10 pixel transparente / placeholder)
     if (
       typeof width !== "number" ||
       typeof height !== "number" ||
-      width <= 2 ||
-      height <= 2
+      width <= 10 ||
+      height <= 10
     ) {
       return {
         ok: false,

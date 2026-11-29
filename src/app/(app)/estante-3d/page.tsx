@@ -3,7 +3,10 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeft, Plus, BookOpen } from "lucide-react";
 
-import { getAllEnrichedItems } from "@/features/shelves/queries";
+import {
+  getAllEnrichedItems,
+  getStoredCoverFileEditionIds,
+} from "@/features/shelves/queries";
 import { getWishlistOverview } from "@/features/wishlist/queries";
 import { getUserSettings } from "@/features/settings/queries";
 import {
@@ -63,11 +66,13 @@ export default async function Estante3DPage({
 }: Estante3DPageProps) {
   const { tipo, seed } = await searchParams;
 
-  const [allItems, wishlistOverview, userSettings] = await Promise.all([
-    getAllEnrichedItems(),
-    getWishlistOverview(),
-    getUserSettings(),
-  ]);
+  const [allItems, wishlistOverview, userSettings, storedCoverEditionIds] =
+    await Promise.all([
+      getAllEnrichedItems(),
+      getWishlistOverview(),
+      getUserSettings(),
+      getStoredCoverFileEditionIds(),
+    ]);
 
   const sortedItems = [...allItems].sort(
     (a, b) => a.item.shelfPosition - b.item.shelfPosition
@@ -102,6 +107,7 @@ export default async function Estante3DPage({
     if (
       entry.edition.coverLocked ||
       entry.edition.coverUrl ||
+      storedCoverEditionIds.has(entry.edition.id) ||
       seenMissingEditions.has(entry.edition.id)
     ) {
       continue;

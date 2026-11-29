@@ -1,4 +1,7 @@
-import type { CoverProviderSource } from "@/features/catalog/cover-search-rules";
+import {
+  isUnambiguousCoverMatch,
+  type CoverProviderSource,
+} from "@/features/catalog/cover-search-rules";
 import {
   searchBookCovers,
   type CoverSearchMediaFormat,
@@ -15,6 +18,9 @@ export interface HydratedBookCoverResult {
  * cadeia server-side unificada (`searchBookCovers`):
  * - Com ISBN: BrasilAPI (`cover_url` + `page_count`) -> Google Books -> Open Library (?default=false) -> Hardcover -> [Apple se flag ligada]
  * - Sem ISBN: Google Books -> Open Library -> Hardcover -> [Apple se flag ligada]
+ * - Regra de segurança contra capas erradas: SOMENTE aplica automaticamente uma candidata
+ *   que passe em `isUnambiguousCoverMatch` com `autoApplicable === true`. Nunca escolhe um
+ *   "menos pior": se não houver alta confiança, devolve `coverUrl: null` (fallback tipográfico).
  */
 export async function hydrateBookCoverMetadata(params: {
   title: string;
@@ -31,11 +37,19 @@ export async function hydrateBookCoverMetadata(params: {
       format: params.format,
       signal: params.signal,
     });
-    const best = res.candidates[0] ?? null;
+    const best = isUnambiguousCoverMatch(
+      {
+        title: params.title,
+        author: params.author,
+        isbn: params.isbn,
+      },
+      res.candidates
+    );
+    const trusted = best && best.autoApplicable === true ? best : null;
     return {
-      coverUrl: best?.coverUrl ?? null,
-      pages: best?.pageCount ?? res.pageCount ?? null,
-      source: best?.source ?? null,
+      coverUrl: trusted?.coverUrl ?? null,
+      pages: trusted?.pageCount ?? res.pageCount ?? null,
+      source: trusted?.source ?? null,
     };
   } catch {
     return {

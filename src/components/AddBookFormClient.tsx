@@ -64,7 +64,10 @@ export function AddBookFormClient({
     useState<BookCoverSource | null>(null);
   const [userSkippedCover, setUserSkippedCover] = useState(false);
   const [coverResolving, setCoverResolving] = useState(false);
+  const [pickerSessionKey, setPickerSessionKey] = useState(0);
   const coverAbortRef = useRef<AbortController | null>(null);
+  const coverRequestIdRef = useRef(0);
+  const isbnLookupIdRef = useRef(0);
   const coverUrl =
     coverSource === "upload"
       ? uploadedCover
@@ -95,6 +98,7 @@ export function AddBookFormClient({
   const submittingRef = useRef(false);
 
   const cancelCoverResolution = () => {
+    coverRequestIdRef.current += 1;
     coverAbortRef.current?.abort();
     coverAbortRef.current = null;
     setCoverResolving(false);
@@ -151,14 +155,23 @@ export function AddBookFormClient({
 
     // Capa em alta resolução: Google (HD) → Open Library → BrasilAPI (ISBN brasileiro).
     cancelCoverResolution();
+    const requestId = coverRequestIdRef.current;
     const controller = new AbortController();
     coverAbortRef.current = controller;
     setUploadedCover("");
     setAutoCoverUrl("");
+    setChosenBookCoverSource(null);
+    setUserSkippedCover(false);
     setCoverSource("auto");
+    setPickerSessionKey((k) => k + 1);
     setCoverResolving(true);
     void resolveBestCover(result, { signal: controller.signal }).then((url) => {
-      if (controller.signal.aborted) return;
+      if (
+        controller.signal.aborted ||
+        requestId !== coverRequestIdRef.current
+      ) {
+        return;
+      }
       coverAbortRef.current = null;
       setCoverResolving(false);
       setAutoCoverUrl(url ?? "");
@@ -169,9 +182,12 @@ export function AddBookFormClient({
   const runIsbnLookup = (rawIsbn: string) => {
     setLookupMessage(null);
     setFormError(null);
+    const lookupId = isbnLookupIdRef.current + 1;
+    isbnLookupIdRef.current = lookupId;
     startLookup(async () => {
       try {
         const res = await lookupBookByIsbnAction({ isbn: rawIsbn });
+        if (lookupId !== isbnLookupIdRef.current) return;
         if (!res.ok) {
           setLookupMessage({ tone: "error", text: res.error });
           return;
@@ -189,6 +205,7 @@ export function AddBookFormClient({
           );
           setDescription(meta.description ?? "");
           applyAutoCover(meta.coverUrl ?? "");
+          setPickerSessionKey((k) => k + 1);
           setLookupMessage({
             tone: "ok",
             text: `Dados preenchidos automaticamente via ${meta.source.toUpperCase()} (ISBN ${meta.isbn13}). Confira e salve.`,
@@ -201,6 +218,7 @@ export function AddBookFormClient({
           });
         }
       } catch {
+        if (lookupId !== isbnLookupIdRef.current) return;
         setLookupMessage({
           tone: "error",
           text: "Não foi possível consultar o ISBN agora. Tente novamente ou preencha os campos manualmente.",
@@ -619,6 +637,7 @@ export function AddBookFormClient({
 
         {/* Seletor de edição com até 8 capas candidatas (Google Books + Open Library) */}
         <CoverEditionPicker
+          key={`add-book-picker-${pickerSessionKey}`}
           title={title}
           author={primaryAuthor}
           isbn={isbn}

@@ -117,7 +117,7 @@ describe("cover-search-rules", () => {
       expect(doesAuthorMatch("Clarice Lispector", ["Lispector"])).toBe(true);
     });
 
-    it("rejeita autores claramente diferentes em doesAuthorMatch mas reduz pontuação em scoreCoverCandidate sem descartar", () => {
+    it("rejeita autores claramente diferentes em doesAuthorMatch, zera scoreCoverCandidate e descarta em deduplicateCoverCandidates", () => {
       expect(doesAuthorMatch("Machado de Assis", ["José de Alencar"])).toBe(
         false
       );
@@ -131,7 +131,7 @@ describe("cover-search-rules", () => {
       expect(exactEval.status).toBe("exact");
       expect(exactEval.scoreDelta).toBeGreaterThan(mismatchEval.scoreDelta);
 
-      const candidateWithCoauthor: CoverSearchCandidate = {
+      const candidateWithDifferentAuthor: CoverSearchCandidate = {
         id: "ol-coragem",
         source: "openlibrary",
         coverUrl:
@@ -142,16 +142,22 @@ describe("cover-search-rules", () => {
 
       const scored = scoreCoverCandidate(
         { title: "A Coragem de Não Agradar", author: "Ichiro Kishimi" },
-        candidateWithCoauthor
+        candidateWithDifferentAuthor
       );
       expect(scored.uncertainMatch).toBe(true);
+      expect(scored.matchScore).toBe(0);
+      expect(scored.autoApplicable).toBe(false);
 
-      const deduped = deduplicateCoverCandidates([candidateWithCoauthor], 8, {
-        title: "A Coragem de Não Agradar",
-        author: "Ichiro Kishimi",
-      });
-      expect(deduped).toHaveLength(1);
-      expect(deduped[0]?.uncertainMatch).toBe(true);
+      const deduped = deduplicateCoverCandidates(
+        [candidateWithDifferentAuthor],
+        8,
+        {
+          title: "A Coragem de Não Agradar",
+          author: "Ichiro Kishimi",
+        }
+      );
+      // Prefere retornar vazio ("sem capa") a exibir capa de autor divergente
+      expect(deduped).toHaveLength(0);
     });
   });
 

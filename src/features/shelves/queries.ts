@@ -151,6 +151,19 @@ export async function getAllEnrichedItems(): Promise<EnrichedShelfItem[]> {
   return getRequestEnrichedItems(ctx.userId);
 }
 
+/**
+ * Retorna apenas os `edition_id` que já possuem capa persistida em `cover_files`
+ * (sem jamais ler a coluna `bytes` e com ZERO queries no modo Demo).
+ */
+export async function getStoredCoverFileEditionIds(): Promise<Set<string>> {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
+    return new Set<string>();
+  }
+  const ids = await ctx.repo.getCoverFileEditionIds();
+  return new Set(ids);
+}
+
 export async function getShelvesOverview(
   activeKind: ShelfKind,
   filters: ShelfFilterParams

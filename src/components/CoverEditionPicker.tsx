@@ -166,6 +166,9 @@ export function CoverEditionPicker({
     string | null
   >(null);
   const inFlightKeyRef = useRef<string | null>(null);
+  const activeSearchAbortRef = useRef<AbortController | null>(null);
+  const searchRequestIdRef = useRef(0);
+  const activeBaseKeyRef = useRef(currentBaseKey);
   const [diagnostic, setDiagnostic] = useState<CoverSearchDiagnostic | null>(
     initialDiagnostic ?? null
   );
@@ -180,6 +183,38 @@ export function CoverEditionPicker({
   const [pastedImageUrl, setPastedImageUrl] = useState("");
   const [isImportingUrl, setIsImportingUrl] = useState(false);
   const [pasteUrlError, setPasteUrlError] = useState<string | null>(null);
+
+  // Ao trocar de livro/edição, cancela buscas em voo e descarta estado anterior (anti-race condition)
+  useEffect(() => {
+    if (activeBaseKeyRef.current === currentBaseKey) return;
+    activeBaseKeyRef.current = currentBaseKey;
+    activeSearchAbortRef.current?.abort();
+    activeSearchAbortRef.current = null;
+    inFlightKeyRef.current = null;
+    searchRequestIdRef.current += 1;
+    setCandidates((initialCandidates ?? []).slice(0, 8));
+    setSelectedId(null);
+    setNotice(initialNotice ?? null);
+    setApiUnavailable(Boolean(initialApiUnavailable));
+    setDiagnostic(initialDiagnostic ?? null);
+    setHasSearchedOnce(Boolean(initialCandidates !== undefined));
+    setUploadError(null);
+    setPasteUrlError(null);
+    setIsLoading(false);
+  }, [
+    currentBaseKey,
+    initialApiUnavailable,
+    initialCandidates,
+    initialDiagnostic,
+    initialNotice,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      activeSearchAbortRef.current?.abort();
+      activeSearchAbortRef.current = null;
+    };
+  }, []);
 
   const runSearch = useCallback(
     async (opts?: {
@@ -196,6 +231,7 @@ export function CoverEditionPicker({
 
       if (cleanTitle.length < 2 && !cleanIsbn) {
         setCandidates([]);
+        setSelectedId(null);
         setNotice("Informe pelo menos o título ou o ISBN para buscar edições.");
         return;
       }
@@ -209,6 +245,31 @@ export function CoverEditionPicker({
       if (inFlightKeyRef.current === queryKey) {
         return;
       }
+
+      // Cancela qualquer busca anterior em voo e reserva um requestId sequencial exclusivo
+      activeSearchAbortRef.current?.abort();
+      const requestController = new AbortController();
+      activeSearchAbortRef.current = requestController;
+      const requestId = searchRequestIdRef.current + 1;
+      searchRequestIdRef.current = requestId;
+      const capturedBaseKey = activeBaseKeyRef.current;
+
+      const onExternalAbort = () => requestController.abort();
+      if (opts?.signal) {
+        if (opts.signal.aborted) {
+          requestController.abort();
+        } else {
+          opts.signal.addEventListener("abort", onExternalAbort, {
+            once: true,
+          });
+        }
+      }
+
+      const isStale = () =>
+        requestId !== searchRequestIdRef.current ||
+        requestController.signal.aborted ||
+        activeBaseKeyRef.current !== capturedBaseKey;
+
       inFlightKeyRef.current = queryKey;
 
       setIsLoading(true);
@@ -221,6 +282,7 @@ export function CoverEditionPicker({
       if (attemptNum > 0) {
         const delayMs = Math.min(1200, 250 * Math.pow(1.6, attemptNum - 1));
         await new Promise((r) => setTimeout(r, delayMs));
+        if (isStale()) return;
       }
 
       const params = new URLSearchParams();
@@ -237,10 +299,10 @@ export function CoverEditionPicker({
 
       try {
         const res = await fetch(`/api/covers/search?${params.toString()}`, {
-          signal: opts?.signal,
+          signal: requestController.signal,
         });
 
-        if (opts?.signal?.aborted) return;
+        if (isStale()) return;
 
         // Trava retentativas automáticas/em loop quando `/api/covers/search` retornar 401, 403 ou 5xx
         if (res.status === 401 || res.status === 403 || res.status >= 500) {
@@ -268,7 +330,7 @@ export function CoverEditionPicker({
         } catch {
           payload = null;
         }
-        if (opts?.signal?.aborted) return;
+        if (isStale()) return;
 
         if (!res.ok && !payload) {
           setCandidates([]);
@@ -327,9 +389,9 @@ export function CoverEditionPicker({
               )
             : null;
 
-        if (unambiguous && unambiguous.autoApplicable !== false) {
+        if (unambiguous && unambiguous.autoApplicable === true) {
           setSelectedId(unambiguous.id);
-          if (!isDemoReadOnly && !isCoverLocked) {
+          if (!isDemoReadOnly && !isCoverLocked && !isStale()) {
             onApply({
               coverUrl: unambiguous.coverUrl,
               coverSource: unambiguous.source,
@@ -346,16 +408,27 @@ export function CoverEditionPicker({
           );
         }
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (
+          isStale() ||
+          (err instanceof DOMException && err.name === "AbortError")
+        ) {
+          return;
+        }
         setCandidates([]);
         setApiUnavailable(true);
         setNotice("Serviço indisponível, tentar de novo.");
         setHasSearchedOnce(true);
       } finally {
+        opts?.signal?.removeEventListener("abort", onExternalAbort);
         if (inFlightKeyRef.current === queryKey) {
           inFlightKeyRef.current = null;
         }
-        setIsLoading(false);
+        if (activeSearchAbortRef.current === requestController) {
+          activeSearchAbortRef.current = null;
+        }
+        if (requestId === searchRequestIdRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [

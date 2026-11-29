@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   getAllEnrichedItems,
   getShelvesOverview,
+  getStoredCoverFileEditionIds,
 } from "@/features/shelves/queries";
 import { getUserSettings } from "@/features/settings/queries";
 import {
@@ -83,16 +84,18 @@ export default async function ShelvesPage({
   const sortMode = (sp.ordem ?? undefined) as Shelf["sortMode"] | undefined;
   const query = sp.q ?? "";
 
-  const [overview, allItems, userSettings] = await Promise.all([
-    getShelvesOverview(activeKind, {
-      query,
-      readingStatus,
-      genre,
-      sortMode,
-    }),
-    getAllEnrichedItems(),
-    getUserSettings(),
-  ]);
+  const [overview, allItems, userSettings, storedCoverEditionIds] =
+    await Promise.all([
+      getShelvesOverview(activeKind, {
+        query,
+        readingStatus,
+        genre,
+        sortMode,
+      }),
+      getAllEnrichedItems(),
+      getUserSettings(),
+      getStoredCoverFileEditionIds(),
+    ]);
 
   const countsBySlug: Record<string, number> = {};
   for (const vol of LITERARY_GENRE_VOLUMES) {
@@ -165,6 +168,7 @@ export default async function ShelvesPage({
     if (
       entry.edition.coverLocked ||
       entry.edition.coverUrl ||
+      storedCoverEditionIds.has(entry.edition.id) ||
       seenMissingEditions.has(entry.edition.id)
     ) {
       continue;

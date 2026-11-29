@@ -71,9 +71,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let spineAccent: string | null = null;
 
   if (parsed.data.editionId && result.coverUrl) {
-    const [editions, itemsRes] = await Promise.all([
+    const [editions, itemsRes, hasStoredCoverFile] = await Promise.all([
       ctx.repo.getEditions(),
       ctx.repo.getLibraryItemsWithCoverOverrides(),
+      ctx.repo.hasCoverFileForEdition(parsed.data.editionId),
     ]);
     const rawEd = editions.find((e) => e.id === parsed.data.editionId);
     if (rawEd) {
@@ -89,7 +90,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ...rawEd,
         coverUrl: ov?.coverUrl ?? rawEd.coverUrl,
         coverSource: ov?.coverSource ?? rawEd.coverSource,
-        coverLocked: Boolean(ov?.coverLocked || rawEd.coverLocked),
+        coverLocked: Boolean(
+          ov?.coverLocked || rawEd.coverLocked || hasStoredCoverFile
+        ),
         coverSelectedAt: ov?.coverSelectedAt ?? rawEd.coverSelectedAt,
         coverColor: ov?.spineColor ?? rawEd.coverColor,
         coverAccentColor: ov?.spineAccent ?? rawEd.coverAccentColor,

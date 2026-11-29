@@ -883,12 +883,17 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
     return { ok: false, error: "Sem permissão para alterar esta edição." };
   }
 
-  if (data.sourceAction === "backfill" && !canAutoUpdateEditionCover(edition)) {
-    return {
-      ok: false,
-      error:
-        "Esta capa está travada pela sua escolha manual. Use 'Restaurar automática' para destravar.",
-    };
+  if (data.sourceAction === "backfill") {
+    const hasUploadedCoverFile = await ctx.repo.hasCoverFileForEdition(
+      edition.id
+    );
+    if (!canAutoUpdateEditionCover(edition) || hasUploadedCoverFile) {
+      return {
+        ok: false,
+        error:
+          "Esta capa está travada pela sua escolha manual. Use 'Restaurar automática' para destravar.",
+      };
+    }
   }
 
   if (data.sourceAction === "unlock") {
@@ -917,9 +922,9 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
       coverLocked: false,
       coverSelectedAt: undefined,
     };
-    const unlockDeleteCoverFileIds: string[] = [];
+    // Restaurar automática sempre remove eventual arquivo privado em cover_files para liberar busca automática sem órfãos
+    const unlockDeleteCoverFileIds: string[] = [edition.id];
     if (data.coverUrl === null) {
-      unlockDeleteCoverFileIds.push(edition.id);
       updatedEdition.coverUrl = undefined;
       updatedEdition.coverSource = null;
     }
@@ -1032,9 +1037,16 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
 
   // Revalida trava de capa no D1 após operações assíncronas (sharp/rede) para impedir corrida entre abas
   if (data.sourceAction === "backfill") {
-    const freshCheck = await loadMergedEditions();
+    const [freshCheck, freshHasCoverFile] = await Promise.all([
+      loadMergedEditions(),
+      ctx.repo.hasCoverFileForEdition(edition.id),
+    ]);
     const freshEdition = freshCheck.editions.find((e) => e.id === edition.id);
-    if (!freshEdition || !canAutoUpdateEditionCover(freshEdition)) {
+    if (
+      !freshEdition ||
+      !canAutoUpdateEditionCover(freshEdition) ||
+      freshHasCoverFile
+    ) {
       return {
         ok: false,
         error:
@@ -1064,15 +1076,17 @@ export async function updateEditionCoverAction(rawInput: unknown): Promise<
   if (!latestEdition) {
     return { ok: false, error: "Edição não encontrada no seu acervo." };
   }
-  if (
-    data.sourceAction === "backfill" &&
-    !canAutoUpdateEditionCover(latestEdition)
-  ) {
-    return {
-      ok: false,
-      error:
-        "Esta capa foi travada manualmente em outra aba durante a busca automática.",
-    };
+  if (data.sourceAction === "backfill") {
+    const latestHasCoverFile = await ctx.repo.hasCoverFileForEdition(
+      edition.id
+    );
+    if (!canAutoUpdateEditionCover(latestEdition) || latestHasCoverFile) {
+      return {
+        ok: false,
+        error:
+          "Esta capa foi travada manualmente em outra aba durante a busca automática.",
+      };
+    }
   }
 
   const nowIso = coverUpsertFile?.updatedAt ?? new Date().toISOString();

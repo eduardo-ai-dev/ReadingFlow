@@ -372,6 +372,7 @@ export function BookDetailActionsClient({
 
       {changingCover ? (
         <CoverEditionPicker
+          key={edition.id}
           title={work.title}
           author={author}
           isbn={edition.isbn13 ?? edition.isbn10}

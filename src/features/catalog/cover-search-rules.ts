@@ -123,6 +123,8 @@ export const COVER_MAX_CANDIDATES = 8;
 
 /** Limiar abaixo do qual uma candidata recebe o selo "correspondência incerta". */
 export const COVER_UNCERTAIN_SCORE_THRESHOLD = 55;
+/** Limiar mínimo para exibir uma candidata na lista; abaixo disso, prefere "sem capa" a capa errada. */
+export const COVER_MIN_CANDIDATE_SCORE = 40;
 
 const DISQUALIFIED_TITLE_PATTERNS: readonly RegExp[] = [
   /\bresumo\b/i,
@@ -170,6 +172,8 @@ const PLACEHOLDER_URL_PATTERNS: readonly RegExp[] = [
   /placeholder/i,
   /blank\.(?:gif|png|jpg)/i,
   /1x1\.(?:gif|png|jpg)/i,
+  /gbs_book_other_versions/i,
+  /[?&]img=0(?:&|$)/i,
 ];
 
 export function normalizeCoverText(value: string): string {
@@ -512,7 +516,7 @@ export function isInvalidCoverPlaceholder(input: {
   if (
     typeof input.width === "number" &&
     typeof input.height === "number" &&
-    (input.width <= 2 || input.height <= 2)
+    (input.width <= 10 || input.height <= 10)
   ) {
     return true;
   }
@@ -624,6 +628,10 @@ const DERIVATIVE_DISQUALIFIERS: readonly RegExp[] = [
   /\bcliff\s*notes\b/i,
   /\bblinkist\b/i,
   /\bkey\s+takeaways\b/i,
+  /\bantologia\b/i,
+  /\bcolet[aâ]nea\b/i,
+  /\bobras\s+completas\b/i,
+  /\bbox\s+trilogia\b/i,
 ];
 
 /**
@@ -776,7 +784,7 @@ export function scoreCoverCandidate(
     score += 45;
   }
 
-  // Avaliação de título sem stopwords
+  // Avaliação de título sem stopwords (exige correspondência real — prefere "sem capa" a capa errada)
   const normQueryMain = normalizeCoverText(stripBookTitleSubtitle(reqTitle));
   const normCandFull = normalizeCoverText(candidate.title || "");
   const normCandMain = normalizeCoverText(
@@ -785,6 +793,13 @@ export function scoreCoverCandidate(
 
   let titleMatchedStrongly = false;
   let titleRatio = 0;
+  const queryMainTokens = extractSignificantTitleTokens(
+    stripBookTitleSubtitle(reqTitle)
+  );
+  const candMainTokens = extractSignificantTitleTokens(
+    stripBookTitleSubtitle(candidate.title || "")
+  );
+  const isShortSingleWordTitle = queryMainTokens.length === 1;
 
   if (!normQueryMain) {
     titleMatchedStrongly = true;
@@ -798,18 +813,70 @@ export function scoreCoverCandidate(
     score += 35;
     titleMatchedStrongly = true;
     titleRatio = 1;
-  } else {
-    const queryTokens = extractSignificantTitleTokens(
-      stripBookTitleSubtitle(reqTitle)
-    );
-    const candTokens = new Set(
+  } else if (!isBlindIsbnUrl && normCandFull) {
+    const candAllTokens = new Set(
       extractSignificantTitleTokens(candidate.title || "")
     );
+    const candMainSet = new Set(candMainTokens);
+    const sharedAllCount = queryMainTokens.filter((t) =>
+      candAllTokens.has(t)
+    ).length;
+    const sharedMainCount = queryMainTokens.filter((t) =>
+      candMainSet.has(t)
+    ).length;
 
-    const sharedCount = queryTokens.filter((t) => candTokens.has(t)).length;
-    titleRatio = queryTokens.length > 0 ? sharedCount / queryTokens.length : 0;
+    titleRatio =
+      queryMainTokens.length > 0 ? sharedAllCount / queryMainTokens.length : 0;
+    const mainPrecision =
+      candMainTokens.length > 0 ? sharedMainCount / candMainTokens.length : 0;
 
-    if (titleRatio >= 0.8) {
+    // 0 palavras significativas em comum com o título pedido -> obra diferente (mesmo que ISBN tenha sido informado errado)
+    if (queryMainTokens.length > 0 && sharedAllCount === 0) {
+      return {
+        matchScore: 0,
+        uncertainMatch: true,
+        confidence: 0,
+        matchedTitle,
+        matchedAuthor,
+        autoApplicable: false,
+      };
+    }
+
+    // Sem ISBN exato: rejeita sobreposição fraca ou título curto/homônimo engolido por obra distinta
+    if (!isbnExact) {
+      if (titleRatio < 0.5) {
+        return {
+          matchScore: 0,
+          uncertainMatch: true,
+          confidence: 0,
+          matchedTitle,
+          matchedAuthor,
+          autoApplicable: false,
+        };
+      }
+      if (isShortSingleWordTitle && candMainTokens.length > 2) {
+        return {
+          matchScore: 0,
+          uncertainMatch: true,
+          confidence: 0,
+          matchedTitle,
+          matchedAuthor,
+          autoApplicable: false,
+        };
+      }
+      if (titleRatio < 0.8 && mainPrecision < 0.5) {
+        return {
+          matchScore: 0,
+          uncertainMatch: true,
+          confidence: 0,
+          matchedTitle,
+          matchedAuthor,
+          autoApplicable: false,
+        };
+      }
+    }
+
+    if (titleRatio >= 0.8 && mainPrecision >= 0.5) {
       score += 24;
       titleMatchedStrongly = true;
     } else if (titleRatio >= 0.5) {
@@ -830,6 +897,17 @@ export function scoreCoverCandidate(
     } else if (!titleMatchedStrongly) {
       uncertain = true;
     }
+  }
+
+  // Títulos curtos (1 palavra) com autor informado mas candidata sem autor nunca são confiáveis para auto-aplicação
+  if (
+    isShortSingleWordTitle &&
+    reqAuthor &&
+    authorEval.status === "missing" &&
+    !isbnExact
+  ) {
+    uncertain = true;
+    score -= 10;
   }
 
   // Bônus por resolução / tamanho
@@ -931,17 +1009,22 @@ export function deduplicateCoverCandidates(
         return {
           cand: {
             ...cand,
-            matchScore: cand.matchScore ?? scoredInfo.matchScore,
-            uncertainMatch: cand.uncertainMatch ?? scoredInfo.uncertainMatch,
-            confidence: cand.confidence ?? scoredInfo.confidence,
+            matchScore: scoredInfo.matchScore,
+            uncertainMatch: scoredInfo.uncertainMatch,
+            confidence: scoredInfo.confidence,
             matchedTitle: cand.matchedTitle ?? scoredInfo.matchedTitle,
             matchedAuthor: cand.matchedAuthor ?? scoredInfo.matchedAuthor,
-            autoApplicable: cand.autoApplicable ?? scoredInfo.autoApplicable,
+            autoApplicable: scoredInfo.autoApplicable,
           },
           index,
         };
       }
       return { cand, index };
+    })
+    .filter(({ cand }) => {
+      if (!queryContext) return true;
+      // Descarta completamente obras não relacionadas / score insuficiente ("sem capa" > capa errada)
+      return (cand.matchScore ?? 0) >= COVER_MIN_CANDIDATE_SCORE;
     });
 
   if (queryContext) {
@@ -1002,12 +1085,19 @@ export function isUnambiguousCoverMatch(
 
   const queryIsbn = query.isbn ? normalizeToIsbn13(query.isbn) : null;
   if (queryIsbn) {
-    const byIsbn = candidates.find((c) => {
-      if (!c.isbn || normalizeToIsbn13(c.isbn) !== queryIsbn) return false;
+    for (const c of candidates) {
+      if (!c.isbn || normalizeToIsbn13(c.isbn) !== queryIsbn) continue;
       const scored = scoreCoverCandidate(query, c);
-      return scored.matchScore > 0 && scored.autoApplicable;
-    });
-    if (byIsbn) return byIsbn;
+      if (scored.matchScore > 0 && scored.autoApplicable) {
+        return {
+          ...c,
+          matchScore: scored.matchScore,
+          uncertainMatch: scored.uncertainMatch,
+          confidence: scored.confidence,
+          autoApplicable: true,
+        };
+      }
+    }
   }
 
   const normQueryFull = normalizeCoverText(query.title);
@@ -1030,7 +1120,13 @@ export function isUnambiguousCoverMatch(
       titleMatches &&
       (!query.author?.trim() || doesAuthorMatch(query.author, cand.authors))
     ) {
-      return cand;
+      return {
+        ...cand,
+        matchScore: scored.matchScore,
+        uncertainMatch: scored.uncertainMatch,
+        confidence: scored.confidence,
+        autoApplicable: true,
+      };
     }
   }
 
