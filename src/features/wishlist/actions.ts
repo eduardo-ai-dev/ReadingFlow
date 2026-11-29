@@ -3,11 +3,12 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
 import {
-  isDemoWorkspace,
-  requireAuthenticatedWorkspace,
-  saveUndoSnapshot,
-} from "@/server/store/memory-repository";
+  buildUndoSnapshotRecord,
+  recordD1UndoSnapshot,
+} from "@/server/db/undo-manager";
+import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
 import {
   addWishlistItemSchema,
   dropWishlistSchema,
@@ -27,12 +28,13 @@ import { normalizeToIsbn13 } from "@/lib/isbn";
 import { ptBR } from "@/lib/i18n/pt-BR";
 import { formatDateInTimezone } from "@/lib/dates";
 import { sanitizePlainText } from "@/server/security/sanitize";
+import type { Edition, WishlistItem, Work } from "@/lib/domain";
 
 export async function addWishlistItemAction(
   rawInput: unknown
 ): Promise<{ ok: true; wishId: string } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = addWishlistItemSchema.safeParse(rawInput);
@@ -57,7 +59,10 @@ export async function addWishlistItemAction(
   const cleanAuthor = sanitizePlainText(data.primaryAuthor, 200);
   const nowIso = new Date().toISOString();
 
-  saveUndoSnapshot(ws, `Adição de "${cleanTitle}" aos desejos`);
+  const [works, editions] = await Promise.all([
+    ctx.repo.getWorks(),
+    ctx.repo.getEditions(),
+  ]);
 
   const dup = classifyBookDuplication(
     {
@@ -66,40 +71,42 @@ export async function addWishlistItemAction(
       primaryAuthor: cleanAuthor,
       language: "pt-BR",
     },
-    ws.editions,
-    ws.works
+    editions,
+    works
   );
 
   let workId: string;
+  let newWork: Work | undefined;
   if (dup.kind === "exact" || dup.kind === "probable") {
     workId = dup.workId;
   } else {
     workId = `work-${crypto.randomUUID()}`;
-    ws.works.push({
+    newWork = {
       id: workId,
-      ownerId: ws.profile.id,
+      ownerId: ctx.userId,
       title: cleanTitle,
       contributors: [{ name: cleanAuthor, role: "author" }],
       fingerprint: computeWorkFingerprint(cleanTitle, cleanAuthor, "pt-BR"),
       source: "manual",
       createdAt: nowIso,
-    });
+    };
   }
 
   let editionId: string;
+  let newEdition: Edition | undefined;
   if (dup.kind === "exact") {
     editionId = dup.editionId;
   } else {
-    const existingEd = ws.editions.find((e) => e.workId === workId);
+    const existingEd = editions.find((e) => e.workId === workId);
     if (existingEd) {
       editionId = existingEd.id;
     } else {
       editionId = `ed-${crypto.randomUUID()}`;
       const dims = estimateBookDimensions(data.format);
-      ws.editions.push({
+      newEdition = {
         id: editionId,
         workId,
-        ownerId: ws.profile.id,
+        ownerId: ctx.userId,
         isbn13: normalizedIsbn,
         title: cleanTitle,
         language: "pt-BR",
@@ -109,27 +116,46 @@ export async function addWishlistItemAction(
         contributors: [{ name: cleanAuthor, role: "author" }],
         source: "manual",
         createdAt: nowIso,
-      });
+      };
     }
   }
 
   const wishId = `wish-${crypto.randomUUID()}`;
-  ws.wishlist.push({
+  const newWishlist: WishlistItem = {
     id: wishId,
-    userId: ws.profile.id,
+    userId: ctx.userId,
     workId,
     editionId,
     priority: data.priority,
     targetPrice: data.targetPrice,
-    currency: ws.profile.defaultCurrency,
+    currency: ctx.profile.defaultCurrency,
     whereToBuy: data.whereToBuy
       ? sanitizePlainText(data.whereToBuy, 160)
       : undefined,
     notes: data.notes ? sanitizePlainText(data.notes, 1000) : undefined,
     status: "wanted",
     createdAt: nowIso,
+  };
+
+  const undo = buildUndoSnapshotRecord(
+    ctx.userId,
+    `Adição de "${cleanTitle}" aos desejos`,
+    {
+      kind: "wishlist_add",
+      wishId,
+      createdWorkId: newWork?.id,
+      createdEditionId: newEdition?.id,
+    }
+  );
+
+  await ctx.repo.batchCreateCatalogEntry({
+    newWork,
+    newEdition,
+    newWishlist,
+    undo,
   });
 
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true, wishId };
 }
@@ -137,8 +163,8 @@ export async function addWishlistItemAction(
 export async function purchaseWishlistItemAction(
   rawInput: unknown
 ): Promise<{ ok: true; itemId: string } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = purchaseWishlistSchema.safeParse(rawInput);
@@ -147,8 +173,15 @@ export async function purchaseWishlistItemAction(
   }
 
   const data = parsed.data;
-  const idx = ws.wishlist.findIndex((w) => w.id === data.wishId);
-  const wish = idx >= 0 ? ws.wishlist[idx] : undefined;
+  const [wishlist, works, editions, shelves, items] = await Promise.all([
+    ctx.repo.getWishlist(),
+    ctx.repo.getWorks(),
+    ctx.repo.getEditions(),
+    ctx.repo.getShelves(),
+    ctx.repo.getLibraryItems(),
+  ]);
+
+  const wish = wishlist.find((w) => w.id === data.wishId);
   if (!wish || wish.status !== "wanted") {
     return {
       ok: false,
@@ -156,23 +189,22 @@ export async function purchaseWishlistItemAction(
     };
   }
 
-  const work = ws.works.find((w) => w.id === wish.workId);
-  saveUndoSnapshot(
-    ws,
-    `Compra de "${work?.title ?? "livro"}" (Desejos -> Estante)`
-  );
-
+  const work = works.find((w) => w.id === wish.workId);
   const nowIso = new Date().toISOString();
   let edition = wish.editionId
-    ? ws.editions.find((e) => e.id === wish.editionId)
-    : ws.editions.find((e) => e.workId === wish.workId);
+    ? editions.find((e) => e.id === wish.editionId)
+    : editions.find((e) => e.workId === wish.workId);
+
+  let newEdition: Edition | undefined;
+  let updatedEditionFormat:
+    { editionId: string; format: typeof data.format } | undefined;
 
   if (!edition) {
     const dims = estimateBookDimensions(data.format);
-    edition = {
+    newEdition = {
       id: `ed-${crypto.randomUUID()}`,
       workId: wish.workId,
-      ownerId: ws.profile.id,
+      ownerId: ctx.userId,
       title: work?.title ?? "Exemplar adquirido",
       language: "pt-BR",
       format: data.format,
@@ -182,32 +214,57 @@ export async function purchaseWishlistItemAction(
       source: "manual",
       createdAt: nowIso,
     };
-    ws.editions.push(edition);
+    edition = newEdition;
   } else if (edition.format !== data.format) {
-    edition.format = data.format;
+    updatedEditionFormat = { editionId: edition.id, format: data.format };
   }
 
   const { updatedWish, createdItem } = applyWishlistPurchase({
     wish,
     editionId: edition.id,
     format: data.format,
-    shelves: ws.shelves,
+    shelves,
     newItemId: `item-${crypto.randomUUID()}`,
     pricePaid: data.pricePaid,
     acquiredOn:
-      data.acquiredOn ?? formatDateInTimezone(nowIso, ws.profile.timezone),
+      data.acquiredOn ?? formatDateInTimezone(nowIso, ctx.profile.timezone),
     store: data.store ? sanitizePlainText(data.store, 160) : undefined,
     condition: data.condition,
     nowIso,
   });
 
-  createdItem.shelfPosition = ws.items.filter(
+  createdItem.shelfPosition = items.filter(
     (it) => it.shelfId === createdItem.shelfId
   ).length;
 
-  ws.wishlist[idx] = updatedWish;
-  ws.items.push(createdItem);
+  const undo = buildUndoSnapshotRecord(
+    ctx.userId,
+    `Compra de "${work?.title ?? "livro"}" (Desejos -> Estante)`,
+    {
+      kind: "wishlist_purchase",
+      previousWish: { ...wish },
+      createdEditionId: newEdition?.id,
+      createdItemId: createdItem.id,
+    }
+  );
 
+  await ctx.repo.batchPurchaseWishlistItem({
+    newEdition,
+    updatedEditionFormat,
+    updatedWish,
+    createdItem,
+    itemCover: {
+      coverUrl: edition.coverUrl ?? null,
+      coverSource: edition.coverSource ?? null,
+      coverLocked: Boolean(edition.coverLocked),
+      coverSelectedAt: edition.coverSelectedAt ?? null,
+      spineColor: edition.coverColor ?? null,
+      spineAccent: edition.coverAccentColor ?? null,
+    },
+    undo,
+  });
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true, itemId: createdItem.id };
 }
@@ -215,8 +272,8 @@ export async function purchaseWishlistItemAction(
 export async function dropWishlistItemAction(
   rawInput: unknown
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = dropWishlistSchema.safeParse(rawInput);
@@ -224,15 +281,23 @@ export async function dropWishlistItemAction(
     return { ok: false, error: "Item inválido." };
   }
 
-  const wish = ws.wishlist.find((w) => w.id === parsed.data.wishId);
+  const wishlist = await ctx.repo.getWishlist();
+  const wish = wishlist.find((w) => w.id === parsed.data.wishId);
   if (!wish) {
     return { ok: false, error: "Item não encontrado." };
   }
 
-  saveUndoSnapshot(ws, "Arquivamento de desejo");
-  wish.status = "dropped";
-  wish.resolvedAt = new Date().toISOString();
+  await recordD1UndoSnapshot(ctx.userId, "Arquivamento de desejo", {
+    kind: "wishlist_update",
+    previousWish: { ...wish },
+  });
 
+  await ctx.repo.updateWishlistItem(wish.id, {
+    status: "dropped",
+    resolvedAt: new Date().toISOString(),
+  });
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -242,8 +307,8 @@ export async function startReadingFromWishlistAction(
 ): Promise<
   { ok: true; workId: string; readingId: string } | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = dropWishlistSchema.safeParse(rawInput);
@@ -251,8 +316,17 @@ export async function startReadingFromWishlistAction(
     return { ok: false, error: "Identificador de desejo inválido." };
   }
 
-  const idx = ws.wishlist.findIndex((w) => w.id === parsed.data.wishId);
-  const wish = idx >= 0 ? ws.wishlist[idx] : undefined;
+  const [wishlist, readings, works, editions, shelves, items] =
+    await Promise.all([
+      ctx.repo.getWishlist(),
+      ctx.repo.getReadings(),
+      ctx.repo.getWorks(),
+      ctx.repo.getEditions(),
+      ctx.repo.getShelves(),
+      ctx.repo.getLibraryItems(),
+    ]);
+
+  const wish = wishlist.find((w) => w.id === parsed.data.wishId);
   if (!wish || wish.status !== "wanted") {
     return {
       ok: false,
@@ -262,8 +336,8 @@ export async function startReadingFromWishlistAction(
 
   const check = canStartActiveReading(
     wish.workId,
-    ws.readings,
-    ws.profile.maxSimultaneousReadings
+    readings,
+    ctx.profile.maxSimultaneousReadings
   );
   if (!check.allowed) {
     return {
@@ -271,29 +345,25 @@ export async function startReadingFromWishlistAction(
       error:
         check.reason === "already_active_for_work"
           ? "Já existe uma leitura em andamento para esta obra."
-          : `Limite de ${ws.profile.maxSimultaneousReadings} leituras simultâneas atingido.`,
+          : `Limite de ${ctx.profile.maxSimultaneousReadings} leituras simultâneas atingido.`,
     };
   }
 
-  const work = ws.works.find((w) => w.id === wish.workId);
+  const work = works.find((w) => w.id === wish.workId);
   const nowIso = new Date().toISOString();
-  const acquiredOn = formatDateInTimezone(nowIso, ws.profile.timezone);
+  const acquiredOn = formatDateInTimezone(nowIso, ctx.profile.timezone);
   let edition = wish.editionId
-    ? ws.editions.find((e) => e.id === wish.editionId)
-    : ws.editions.find((e) => e.workId === wish.workId);
-
-  saveUndoSnapshot(
-    ws,
-    `Início de leitura de "${work?.title ?? "livro"}" (Desejos -> Cabeceira)`
-  );
+    ? editions.find((e) => e.id === wish.editionId)
+    : editions.find((e) => e.workId === wish.workId);
 
   const format = edition?.format ?? "paperback";
+  let newEdition: Edition | undefined;
   if (!edition) {
     const dims = estimateBookDimensions(format);
-    edition = {
+    newEdition = {
       id: `ed-${crypto.randomUUID()}`,
       workId: wish.workId,
-      ownerId: ws.profile.id,
+      ownerId: ctx.userId,
       title: work?.title ?? "Livro",
       language: "pt-BR",
       format,
@@ -305,24 +375,21 @@ export async function startReadingFromWishlistAction(
       source: "manual",
       createdAt: nowIso,
     };
-    ws.editions.push(edition);
+    edition = newEdition;
   }
 
   const { updatedWish, createdItem } = applyWishlistPurchase({
     wish,
     editionId: edition.id,
     format,
-    shelves: ws.shelves,
+    shelves,
     newItemId: `item-${crypto.randomUUID()}`,
     acquiredOn,
     nowIso,
   });
-  createdItem.shelfPosition = ws.items.filter(
+  createdItem.shelfPosition = items.filter(
     (it) => it.shelfId === createdItem.shelfId
   ).length;
-
-  ws.wishlist[idx] = updatedWish;
-  ws.items.push(createdItem);
 
   const progressUnit =
     format === "audiobook" ? "seconds" : edition.pages ? "pages" : "percent";
@@ -335,7 +402,7 @@ export async function startReadingFromWishlistAction(
 
   const reading = startRereadRecord({
     newId: `read-${crypto.randomUUID()}`,
-    userId: ws.profile.id,
+    userId: ctx.userId,
     workId: wish.workId,
     editionId: edition.id,
     libraryItemId: createdItem.id,
@@ -346,7 +413,34 @@ export async function startReadingFromWishlistAction(
     nowIso,
   });
 
-  ws.readings.push(reading);
+  const undo = buildUndoSnapshotRecord(
+    ctx.userId,
+    `Início de leitura de "${work?.title ?? "livro"}" (Desejos -> Cabeceira)`,
+    {
+      kind: "wishlist_purchase",
+      previousWish: { ...wish },
+      createdEditionId: newEdition?.id,
+      createdItemId: createdItem.id,
+    }
+  );
+
+  await ctx.repo.batchPurchaseWishlistItem({
+    newEdition,
+    updatedWish,
+    createdItem,
+    itemCover: {
+      coverUrl: edition.coverUrl ?? null,
+      coverSource: edition.coverSource ?? null,
+      coverLocked: Boolean(edition.coverLocked),
+      coverSelectedAt: edition.coverSelectedAt ?? null,
+      spineColor: edition.coverColor ?? null,
+      spineAccent: edition.coverAccentColor ?? null,
+    },
+    newReading: reading,
+    undo,
+  });
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true, workId: wish.workId, readingId: reading.id };
 }

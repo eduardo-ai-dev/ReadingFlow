@@ -2893,6 +2893,196 @@ export async function ormBatchUpdateReadingWithUndo(params: {
   await d1.batch(stmts);
 }
 
+export async function ormBatchPurchaseWishlistItem(params: {
+  userId: string;
+  newEdition?: Edition;
+  updatedEditionFormat?: { editionId: string; format: BookFormat };
+  updatedWish: WishlistItem;
+  createdItem: LibraryItem;
+  itemCover?: {
+    coverUrl?: string | null;
+    coverSource?: string | null;
+    coverLocked?: boolean;
+    coverSelectedAt?: string | null;
+    spineColor?: string | null;
+    spineAccent?: string | null;
+  };
+  newReading?: Reading;
+  undo?: UndoSnapshotRecord;
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [];
+
+  if (params.newEdition) {
+    const ed = params.newEdition;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO editions (
+            id, work_id, user_id, isbn13, isbn10, title, subtitle, publisher, format,
+            pages, duration_seconds, published_on, edition_label, height_mm, width_mm, thickness_mm,
+            cover_url, cover_source, cover_locked, cover_selected_at, cover_color, spine_accent,
+            contributors_json, language, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          ed.id,
+          ed.workId,
+          safeUserId,
+          ed.isbn13 ?? null,
+          ed.isbn10 ?? null,
+          ed.title,
+          ed.subtitle ?? null,
+          ed.publisher ?? null,
+          ed.format,
+          ed.pages ?? null,
+          ed.durationSeconds ?? null,
+          ed.publishedOn ?? null,
+          ed.editionLabel ?? null,
+          ed.heightMm ?? null,
+          ed.widthMm ?? null,
+          ed.thicknessMm ?? null,
+          ed.coverUrl ?? null,
+          ed.coverSource ?? null,
+          ed.coverLocked ? 1 : 0,
+          ed.coverSelectedAt ?? null,
+          ed.coverColor ?? null,
+          ed.coverAccentColor ?? null,
+          JSON.stringify(ed.contributors),
+          ed.language,
+          ed.source ?? "manual",
+          ed.createdAt
+        )
+    );
+  } else if (params.updatedEditionFormat) {
+    stmts.push(
+      d1
+        .prepare("UPDATE editions SET format = ? WHERE id = ? AND user_id = ?")
+        .bind(
+          params.updatedEditionFormat.format,
+          params.updatedEditionFormat.editionId,
+          safeUserId
+        )
+    );
+  }
+
+  const it = params.createdItem;
+  const cov = params.itemCover;
+  stmts.push(
+    d1
+      .prepare(
+        `INSERT INTO library_items (
+          id, user_id, edition_id, shelf_id, shelf_position, status, price_paid, currency,
+          acquired_on, store, condition, notes, import_batch_id, favorite,
+          cover_url, cover_source, cover_locked, cover_selected_at, spine_color, spine_accent, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        it.id,
+        safeUserId,
+        it.editionId,
+        it.shelfId,
+        it.shelfPosition,
+        it.status,
+        it.pricePaid ?? null,
+        it.currency,
+        it.acquiredOn ?? null,
+        it.store ?? null,
+        it.condition ?? null,
+        it.notes ?? null,
+        it.importBatchId ?? null,
+        cov?.coverUrl ?? null,
+        cov?.coverSource ?? null,
+        cov?.coverLocked ? 1 : 0,
+        cov?.coverSelectedAt ?? null,
+        cov?.spineColor ?? null,
+        cov?.spineAccent ?? null,
+        it.createdAt
+      )
+  );
+
+  const w = params.updatedWish;
+  stmts.push(
+    d1
+      .prepare(
+        `UPDATE wishlist SET edition_id = ?, status = ?, resolved_at = ?, library_item_id = ?
+         WHERE id = ? AND user_id = ?`
+      )
+      .bind(
+        w.editionId ?? null,
+        w.status,
+        w.resolvedAt ?? null,
+        w.libraryItemId ?? null,
+        w.id,
+        safeUserId
+      )
+  );
+
+  if (params.newReading) {
+    const r = params.newReading;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO readings (
+            id, user_id, work_id, edition_id, library_item_id, format, status,
+            started_on, finished_on, progress_unit, progress_value, progress_total,
+            daily_logs_json, counts_for_goals, notes, abandon_reason, import_batch_id,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          r.id,
+          safeUserId,
+          r.workId,
+          r.editionId ?? null,
+          r.libraryItemId ?? null,
+          r.format,
+          r.status,
+          r.startedOn ?? null,
+          r.finishedOn ?? null,
+          r.progressUnit,
+          r.progressValue,
+          r.progressTotal ?? null,
+          JSON.stringify(r.dailyLogs ?? []),
+          r.countsForGoals ? 1 : 0,
+          r.notes ?? null,
+          r.abandonReason ?? null,
+          r.importBatchId ?? null,
+          r.createdAt,
+          r.updatedAt
+        )
+    );
+  }
+
+  if (params.undo) {
+    const u = params.undo;
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO undo_snapshots (user_id, id, label, payload_json, created_at_ms, expires_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             id = excluded.id,
+             label = excluded.label,
+             payload_json = excluded.payload_json,
+             created_at_ms = excluded.created_at_ms,
+             expires_at_ms = excluded.expires_at_ms`
+        )
+        .bind(
+          safeUserId,
+          u.id,
+          u.label,
+          u.payloadJson,
+          u.createdAtMs,
+          u.expiresAtMs
+        )
+    );
+  }
+
+  await d1.batch(stmts);
+}
+
 /**
  * Fábrica de repositório D1 estritamente escopada a um único `userId` (`repo(userId)`).
  * Toda leitura e mutação fixa o `userId` no servidor, bloqueando acesso cruzado entre contas.
@@ -3037,6 +3227,9 @@ export function createUserRepository(rawUserId: string) {
         "userId"
       >
     ) => ormBatchUpdateReadingWithUndo({ ...params, userId }),
+    batchPurchaseWishlistItem: (
+      params: Omit<Parameters<typeof ormBatchPurchaseWishlistItem>[0], "userId">
+    ) => ormBatchPurchaseWishlistItem({ ...params, userId }),
     loadWorkspace: () => ormLoadUserWorkspace(userId),
   };
 }

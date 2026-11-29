@@ -1,8 +1,15 @@
 import "server-only";
-import { requireAuthenticatedWorkspace } from "@/server/store/memory-repository";
+import { cache } from "react";
+import {
+  loadRequestEditions,
+  loadRequestLibraryItems,
+  loadRequestWishlist,
+  loadRequestWorks,
+  requireAuthenticatedRequestContext,
+} from "@/server/db/request-context";
 import { detectWishlistOwnershipOverlap } from "@/features/wishlist/rules";
 import { resolveWorkCoverEdition } from "@/features/catalog/cover-url";
-import type { Edition, WishlistItem, Work } from "@/lib/domain";
+import type { Edition, LibraryItem, WishlistItem, Work } from "@/lib/domain";
 
 export interface EnrichedWishEntry {
   wish: WishlistItem;
@@ -12,14 +19,15 @@ export interface EnrichedWishEntry {
   overlap: { ownsWork: boolean; ownsExactEdition: boolean };
 }
 
-export async function getWishlistOverview(): Promise<{
-  wanted: EnrichedWishEntry[];
-  purchased: EnrichedWishEntry[];
-  dropped: EnrichedWishEntry[];
-}> {
-  const ws = await requireAuthenticatedWorkspace();
-  const worksById = new Map(ws.works.map((w) => [w.id, w]));
-  const editionsById = new Map(ws.editions.map((e) => [e.id, e]));
+function buildWishlistOverview(params: {
+  works: Work[];
+  editions: Edition[];
+  items: LibraryItem[];
+  wishlist: WishlistItem[];
+}) {
+  const { works, editions, items, wishlist } = params;
+  const worksById = new Map(works.map((w) => [w.id, w]));
+  const editionsById = new Map(editions.map((e) => [e.id, e]));
 
   const enrich = (wish: WishlistItem): EnrichedWishEntry | null => {
     const work = worksById.get(wish.workId);
@@ -27,15 +35,15 @@ export async function getWishlistOverview(): Promise<{
     const edition = resolveWorkCoverEdition({
       workId: work.id,
       preferredEditionId: wish.editionId,
-      editions: ws.editions,
+      editions,
       editionsById,
     });
 
     const overlap = detectWishlistOwnershipOverlap(
       work.id,
       edition?.id,
-      ws.items,
-      ws.editions
+      items,
+      editions
     );
 
     return {
@@ -49,7 +57,7 @@ export async function getWishlistOverview(): Promise<{
     };
   };
 
-  const all = ws.wishlist
+  const all = wishlist
     .map(enrich)
     .filter((x): x is EnrichedWishEntry => x !== null);
 
@@ -64,4 +72,32 @@ export async function getWishlistOverview(): Promise<{
       ),
     dropped: all.filter((x) => x.wish.status === "dropped"),
   };
+}
+
+const getRequestWishlistOverview = cache(async (userId: string) => {
+  const [works, editions, items, wishlist] = await Promise.all([
+    loadRequestWorks(userId),
+    loadRequestEditions(userId),
+    loadRequestLibraryItems(userId),
+    loadRequestWishlist(userId),
+  ]);
+  return buildWishlistOverview({ works, editions, items, wishlist });
+});
+
+export async function getWishlistOverview(): Promise<{
+  wanted: EnrichedWishEntry[];
+  purchased: EnrichedWishEntry[];
+  dropped: EnrichedWishEntry[];
+}> {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
+    const ws = ctx.demoWorkspace;
+    return buildWishlistOverview({
+      works: ws.works,
+      editions: ws.editions,
+      items: ws.items,
+      wishlist: ws.wishlist,
+    });
+  }
+  return getRequestWishlistOverview(ctx.userId);
 }
