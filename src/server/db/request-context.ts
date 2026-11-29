@@ -9,6 +9,7 @@ import { logAuthEvent } from "@/server/security/auth-logger";
 import {
   extractCloudflareAccessJwt,
   isCloudflareAccessEnforced,
+  resolveDevMockIdentity,
   verifyCloudflareAccessJwt,
 } from "@/server/security/cloudflare-access";
 import {
@@ -96,6 +97,15 @@ export const getRequestSession = cache(async (): Promise<RequestSession> => {
   const hdrs = await readSafeHeaders();
   const extractedJwt = extractCloudflareAccessJwt(hdrs, cookieStore);
   const accessEnforced = isCloudflareAccessEnforced(process.env);
+  const devMock = resolveDevMockIdentity(process.env);
+
+  if (devMock.blockedInProduction) {
+    logAuthEvent({
+      event: "access_dev_mock_blocked",
+      internalReason: "dev_mock_ignored_in_production",
+      meta: { layer: "request-context" },
+    });
+  }
 
   if (accessEnforced || extractedJwt) {
     const verified = await verifyCloudflareAccessJwt({
@@ -144,6 +154,30 @@ export const getRequestSession = cache(async (): Promise<RequestSession> => {
         sessionToken: reconciled.sessionToken,
         sessionCreatedAtMs: reconciled.sessionCreatedAtMs,
         authSource: "cloudflare-access",
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  if (devMock.enabled && devMock.email) {
+    try {
+      const d1 = getD1Database();
+      const user = await provisionOrGetAccessUserInD1(d1, devMock.email);
+      const existingRawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+      const reconciled = await reconcileAccessSessionInD1({
+        d1,
+        userId: user.id,
+        existingRawToken,
+        env: process.env,
+        issueNewIfMissing: false,
+      });
+      return {
+        kind: "user",
+        userId: user.id,
+        sessionToken: reconciled.sessionToken,
+        sessionCreatedAtMs: reconciled.sessionCreatedAtMs,
+        authSource: "dev-mock",
       };
     } catch {
       return null;

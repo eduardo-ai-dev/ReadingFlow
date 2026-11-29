@@ -208,6 +208,44 @@ export function isProductionRuntime(env: EnvLike = process.env): boolean {
   return (env.NODE_ENV ?? process.env.NODE_ENV) === "production";
 }
 
+export interface DevMockIdentityResolution {
+  enabled: boolean;
+  blockedInProduction: boolean;
+  email: string | null;
+}
+
+/**
+ * Resolve identidade simulada estritamente para desenvolvimento local.
+ * - Só ativa quando `NODE_ENV !== "production"` E `AUTH_DEV_ALLOW_MOCK === "1"` E `AUTH_DEV_MOCK_EMAIL` válido.
+ * - Em `NODE_ENV === "production"`: SEMPRE ignorado (`blockedInProduction: true` se alguma dessas vars estiver setada).
+ */
+export function resolveDevMockIdentity(
+  env: EnvLike = process.env
+): DevMockIdentityResolution {
+  const rawAllow = env.AUTH_DEV_ALLOW_MOCK?.trim();
+  const rawEmail = env.AUTH_DEV_MOCK_EMAIL?.trim();
+  const anyMockVarPresent = Boolean(rawAllow || rawEmail);
+
+  if (isProductionRuntime(env)) {
+    return {
+      enabled: false,
+      blockedInProduction: anyMockVarPresent,
+      email: null,
+    };
+  }
+
+  if (rawAllow !== "1") {
+    return { enabled: false, blockedInProduction: false, email: null };
+  }
+
+  const email = normalizeAccessEmail(rawEmail);
+  if (!email) {
+    return { enabled: false, blockedInProduction: false, email: null };
+  }
+
+  return { enabled: true, blockedInProduction: false, email };
+}
+
 /**
  * Indica se a validação do Cloudflare Access está ativa para a requisição.
  * - Em produção: SEMPRE `true` (fail-closed; ausência de config gera 503).

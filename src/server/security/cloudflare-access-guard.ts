@@ -3,6 +3,7 @@ import {
   extractCloudflareAccessJwt,
   isCloudflareAccessEnforced,
   isProductionRuntime,
+  resolveDevMockIdentity,
   verifyCloudflareAccessJwt,
   type EnvLike,
 } from "./cloudflare-access";
@@ -119,10 +120,6 @@ export async function handleWorkerRequestWithAccessGuard(
     );
   }
 
-  if (!isCloudflareAccessEnforced(env)) {
-    return delegate(request);
-  }
-
   const requestId =
     request.headers.get("x-request-id") ?? globalThis.crypto.randomUUID();
   const userAgent = request.headers.get("user-agent");
@@ -130,6 +127,22 @@ export async function handleWorkerRequestWithAccessGuard(
     request.headers.get("cf-connecting-ip") ??
     request.headers.get("x-real-ip") ??
     null;
+
+  const devMock = resolveDevMockIdentity(env);
+  if (devMock.blockedInProduction) {
+    logAuthEvent({
+      event: "access_dev_mock_blocked",
+      requestId,
+      clientIp,
+      userAgent,
+      internalReason: "dev_mock_ignored_in_production",
+      meta: { path: url.pathname },
+    });
+  }
+
+  if (!isCloudflareAccessEnforced(env)) {
+    return delegate(request);
+  }
 
   const extracted = extractCloudflareAccessJwt(request.headers);
   const verified = await verifyCloudflareAccessJwt({
