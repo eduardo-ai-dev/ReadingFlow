@@ -55,7 +55,7 @@ export default async function LandingPage() {
     },
     {
       q: "Como funciona a estante em 3D?",
-      a: "Nossa estante tridimensional apresenta seu acervo com iluminação configurável, capas reais e acabamento de biblioteca clássica em tempo real, sem pesar na sua conexão.",
+      a: "Nossa estante tridimensional é renderizada em CSS 3D nativo com iluminação configurável, capas reais e acabamento de biblioteca clássica, sem motor WebGL pesado e sem pesar na sua conexão.",
     },
     {
       q: "Funciona para livros físicos, e-books e audiobooks?",
@@ -353,7 +353,9 @@ export default async function LandingPage() {
               {localAuthEnabled ? "Criar minha estante" : "Abrir minha estante"}
             </Link>
             <p className="font-sans text-sm font-medium text-[var(--rf-text-secondary)]">
-              Grátis · sem anúncios · seus dados pertencem a você
+              {localAuthEnabled
+                ? "Grátis · sem anúncios · seus dados pertencem a você"
+                : "Acesso privado para convidados · sem anúncios · seus dados pertencem a você"}
             </p>
           </div>
         </ScrollReveal>

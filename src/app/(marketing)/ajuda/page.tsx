@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { isLocalAuthEnabled } from "@/lib/auth-mode";
 import { MarketingFooter } from "@/components/MarketingFooter";
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function HelpPage() {
+  const localAuthEnabled = isLocalAuthEnabled();
   return (
     <>
       <article className="mx-auto max-w-3xl px-6 pt-24 pb-16 sm:px-10">
@@ -60,7 +62,7 @@ export default function HelpPage() {
 
         <div className="mt-8">
           <Link
-            href="/entrar"
+            href={localAuthEnabled ? "/entrar" : "/painel"}
             className="inline-flex min-h-[44px] items-center rounded-[8px] bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--on-primary)] hover:bg-[var(--accent-primary-hover)]"
           >
             Acessar minha biblioteca

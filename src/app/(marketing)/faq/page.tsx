@@ -15,11 +15,11 @@ export default function FaqPage() {
     },
     {
       q: "Posso importar meus livros do Goodreads ou de uma planilha?",
-      a: "Sim. Oferecemos importação facilitada tanto de arquivos CSV exportados do Goodreads quanto do nosso modelo próprio em planilha. O sistema exibe um relatório com pré-visualização e oferece rollback integral do lote se desejar desfazer.",
+      a: "Em breve. A importação direta de arquivos CSV do Goodreads e de planilhas próprias está em desenvolvimento. Hoje você já pode catalogar livros por busca ou ISBN e exportar ou restaurar seu acervo completo em JSON e CSV.",
     },
     {
       q: "Como funciona a estante 3D? Funciona bem no celular?",
-      a: "Nossa estante 3D foi projetada com alta otimização gráfica em Three.js, com iluminação cinematográfica e carregamento sob demanda. Em dispositivos móveis ou com economia de energia ativada, o sistema prioriza o modo 2D fluído e responsivo, garantindo total conforto visual.",
+      a: "Nossa estante 3D é renderizada nativamente em CSS 3D — leve, responsiva e sem motor WebGL pesado — com iluminação configurável e capas reais sem pesar na conexão. No celular ou sempre que preferir, você também pode alternar para listas e grades 2D.",
     },
     {
       q: "Como o ReadingFlow lida com livros físicos, e-books e audiobooks?",

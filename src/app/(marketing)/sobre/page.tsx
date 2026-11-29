@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Lock, Ban, ShieldCheck, Download } from "lucide-react";
+import { isLocalAuthEnabled } from "@/lib/auth-mode";
 
 export const metadata: Metadata = {
   title: "Sobre o ReadingFlow",
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default function SobrePage() {
+  const localAuthEnabled = isLocalAuthEnabled();
   const privacyCommitments = [
     {
       icon: Lock,
@@ -143,11 +145,17 @@ export default function SobrePage() {
 
           <section className="pt-4 flex flex-col sm:flex-row items-center gap-4">
             <Link
-              href="/criar-conta"
-              aria-label="Criar Minha Biblioteca Grátis"
+              href={localAuthEnabled ? "/criar-conta" : "/painel"}
+              aria-label={
+                localAuthEnabled
+                  ? "Criar Minha Biblioteca Grátis"
+                  : "Abrir Minha Biblioteca"
+              }
               className="w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-[#C8A46E] px-8 py-3.5 font-sans text-base font-semibold text-[#141514] shadow-md hover:bg-[#DFBE88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2 transition-colors"
             >
-              Criar Minha Biblioteca Grátis
+              {localAuthEnabled
+                ? "Criar Minha Biblioteca Grátis"
+                : "Abrir Minha Biblioteca"}
             </Link>
             <Link
               href="/funcionalidades"

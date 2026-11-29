@@ -189,7 +189,7 @@ const ANALYTICS_DATA: Record<AnalyticsPeriod, PeriodDataset> = {
   },
   alltime: {
     label: "Histórico completo",
-    subtitle: "Todo o acervo catalogado e importado (CSV + ISBN)",
+    subtitle: "Todo o acervo catalogado (busca, ISBN e backup JSON)",
     uniqueWorks: 64,
     totalReadings: 76,
     rereads: 12,
@@ -203,7 +203,7 @@ const ANALYTICS_DATA: Record<AnalyticsPeriod, PeriodDataset> = {
     goalPercent: 100,
     goalStatus: "Histórico preservado e exportável (JSON/CSV)",
     goalNote:
-      "Inclui lotes importados do Goodreads com deduplicação por ISBN e título normalizado.",
+      "Acervo consolidado com deduplicação por ISBN e título normalizado; exportação integral em JSON e CSV.",
     formatSplit: [
       {
         label: "Físico (capa dura e brochura)",

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { BookOpen, Compass, Clock, Award, Shield, Library } from "lucide-react";
+import { isLocalAuthEnabled } from "@/lib/auth-mode";
 
 export const metadata: Metadata = {
   title: "Funcionalidades — ReadingFlow",
@@ -9,11 +10,12 @@ export const metadata: Metadata = {
 };
 
 export default function FuncionalidadesPage() {
+  const localAuthEnabled = isLocalAuthEnabled();
   const features = [
     {
       icon: Library,
       title: "Estante Virtual 3D & 2D",
-      desc: "Visualize sua biblioteca em um ambiente clássico tridimensional ou em listas e grades ágeis. Três estantes dedicadas para livros físicos, e-books e audiobooks.",
+      desc: "Visualize sua biblioteca em estante tridimensional em CSS 3D nativo ou em listas e grades 2D ágeis. Três estantes dedicadas para livros físicos, e-books e audiobooks.",
     },
     {
       icon: Clock,
@@ -38,7 +40,7 @@ export default function FuncionalidadesPage() {
     {
       icon: Shield,
       title: "Privacidade Absoluta & Portabilidade",
-      desc: "Zero rede social. Importe seus dados do Goodreads ou planilhas CSV com pré-visualização e rollback, e exporte seu acervo integral a qualquer momento.",
+      desc: "Zero rede social. Exporte e restaure seu acervo integral em JSON ou CSV a qualquer momento (importação direta do Goodreads em breve).",
     },
   ];
 
@@ -91,10 +93,12 @@ export default function FuncionalidadesPage() {
             e audiobooks no seu ritmo.
           </p>
           <Link
-            href="/criar-conta"
+            href={localAuthEnabled ? "/criar-conta" : "/painel"}
             className="inline-flex items-center justify-center rounded-full bg-[#C8A46E] px-8 py-3.5 font-sans text-base font-semibold text-[#141514] shadow-md hover:bg-[#DFBE88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A46E] focus-visible:ring-offset-2 transition-colors"
           >
-            Começar a Organizar Minha Estante
+            {localAuthEnabled
+              ? "Começar a Organizar Minha Estante"
+              : "Abrir Minha Estante"}
           </Link>
         </div>
       </div>
