@@ -50,20 +50,21 @@ function writeLastHeroIndex(index: number): void {
 }
 
 export interface UseHeroRotatorResult {
-  /** Índice sorteado no cliente após a montagem (`null` no SSR/render inicial). */
+  /** Índice inicial determinístico no SSR (`0`) e rotacionado no cliente após hidratação. */
   activeIndex: number | null;
   /** Verdadeiro quando `prefers-reduced-motion: reduce` está ativo. */
   prefersReducedMotion: boolean;
 }
 
 /**
- * Seleciona aleatoriamente uma imagem do hero a cada recarregamento da página (F5),
- * sem repetir a última exibida (via `sessionStorage`) e sem erro de hidratação:
- * - Começa com `activeIndex = null` no render inicial (fundo #141514).
- * - Sorteia e persiste o novo índice apenas no cliente (`useEffect`).
+ * Seleciona um cenário inicial determinístico já no SSR (`0`, garantindo descoberta imediata do LCP
+ * sem mismatch de hidratação) e alterna sem repetir a última imagem salva em `sessionStorage`
+ * nos recarregamentos subsequentes no cliente.
  */
 export function useHeroRotator(count: number): UseHeroRotatorResult {
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [activeIndex, setActiveIndex] = useState<number | null>(() =>
+    count > 0 ? 0 : null
+  );
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   // Detecta `prefers-reduced-motion` dinamicamente
@@ -76,12 +77,18 @@ export function useHeroRotator(count: number): UseHeroRotatorResult {
     return () => mql.removeEventListener("change", update);
   }, []);
 
-  // Sorteia no cliente após montar, garantindo índice diferente do anterior salvo em sessionStorage
+  // Após hidratação: na 1ª visita mantém o hero determinístico 0 (evita baixar 2 imagens);
+  // nos recarregamentos (F5), sorteia um índice diferente do último salvo em sessionStorage.
   useEffect(() => {
     if (typeof window === "undefined" || count <= 0) return;
 
     const frameId = window.requestAnimationFrame(() => {
       const lastIndex = readLastHeroIndex();
+      if (lastIndex === null) {
+        writeLastHeroIndex(0);
+        setActiveIndex(0);
+        return;
+      }
       const nextIndex = pickRandomHeroIndex(count, lastIndex);
       if (nextIndex !== null) {
         writeLastHeroIndex(nextIndex);

@@ -5,8 +5,9 @@
   "description": "Biblioteca pessoal digital para livros físicos, e-books e audiobooks (Release R0 — 2D)",
   "scripts": {
     "dev": "next dev",
+    "optimize:heroes": "node scripts/optimize-landing-heroes.mjs",
     "generate:landing-manifest": "node scripts/generate-landing-manifest.mjs",
-    "build": "npm run generate:landing-manifest && npm run check:contrast && npm run check:images && next build",
+    "build": "npm run optimize:heroes && npm run generate:landing-manifest && npm run check:contrast && npm run check:images && next build",
     "start": "next start",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
@@ -58,6 +59,7 @@
     "lint-staged": "^17.6.0",
     "postcss": "^8.5.3",
     "prettier": "^3.9.10",
+    "sharp": "^0.35.5",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
     "vitest": "^5.1.0",

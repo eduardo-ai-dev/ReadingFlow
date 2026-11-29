@@ -27,8 +27,16 @@ export interface LandingHeroLayout {
   id: string;
   filename: string;
   src: string;
-  /** Recorte retrato próprio para mobile (ex.: 1080×1920 em public/landing-layouts/mobile/). */
+  /** Variantes desktop responsivas AVIF (`1280w, 1920w, 2560w`). */
+  avifSrcSet?: string;
+  /** Variantes desktop responsivas WebP (`1280w, 1920w, 2560w`). */
+  webpSrcSet?: string;
+  /** Recorte retrato próprio para mobile (ex.: `768w` em `public/landing-layouts/mobile/`). */
   mobileSrc?: string;
+  /** Variantes mobile retrato responsivas AVIF (`480w, 768w`). */
+  mobileAvifSrcSet?: string;
+  /** Variantes mobile retrato responsivas WebP (`480w, 768w`). */
+  mobileWebpSrcSet?: string;
   label: string;
   alt: string;
   objectPosition: string;

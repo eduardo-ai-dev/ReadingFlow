@@ -136,39 +136,54 @@ describe("HeroRotator component behavior", () => {
     expect(container.querySelector('[data-hero-controls="true"]')).toBeNull();
   });
 
-  it("starts with null image (no hydration mismatch) and smoothly fades in the randomly picked image on mount", () => {
-    const layouts = [makeLayout(1), makeLayout(2), makeLayout(3)];
+  it("renders deterministic initial hero on SSR/first visit via <picture> (AVIF+WebP) with fetchPriority=high and zero 2nd-hero preload", () => {
+    const layouts = [
+      makeLayout(1, {
+        avifSrcSet:
+          "/landing-layouts/01-cenario-1280w.avif 1280w, /landing-layouts/01-cenario-1920w.avif 1920w",
+        webpSrcSet:
+          "/landing-layouts/01-cenario-1280w.webp 1280w, /landing-layouts/01-cenario-1920w.webp 1920w",
+        mobileAvifSrcSet:
+          "/landing-layouts/mobile/01-cenario-480w.avif 480w, /landing-layouts/mobile/01-cenario-768w.avif 768w",
+        mobileWebpSrcSet:
+          "/landing-layouts/mobile/01-cenario-480w.webp 480w, /landing-layouts/mobile/01-cenario-768w.webp 768w",
+      }),
+      makeLayout(2),
+      makeLayout(3),
+    ];
     const { container } = render(<HeroRotator layouts={layouts} />);
 
-    // Before client effect commits: 0 images mounted (keeps #141514 base, zero hydration mismatch)
-    expect(container.querySelectorAll("img")).toHaveLength(0);
+    // Já no SSR/render inicial existe 1 imagem determinística (index 0) para LCP imediato
+    const initialImgs = container.querySelectorAll("img");
+    expect(initialImgs).toHaveLength(1);
+    expect(
+      container
+        .querySelector('[data-hero-rotator="true"]')
+        ?.getAttribute("data-hero-active-index")
+    ).toBe("0");
 
-    // After client effect runs: picks an image and persists index in sessionStorage
+    // Verifica <picture> com <source> AVIF e WebP + fetchPriority="high" + decoding="async"
+    const picture = container.querySelector("picture");
+    expect(picture).toBeTruthy();
+    expect(
+      picture?.querySelectorAll('source[type="image/avif"]').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      picture?.querySelectorAll('source[type="image/webp"]').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(initialImgs[0]?.getAttribute("fetchpriority")).toBe("high");
+    expect(initialImgs[0]?.getAttribute("decoding")).toBe("async");
+    expect(initialImgs[0]?.getAttribute("sizes")).toBe("100vw");
+
+    // Após hidratação e load, continua havendo APENAS 1 imagem (zero pré-carga do 2º herói)
     act(() => {
       vi.advanceTimersByTime(32);
     });
+    fireEvent.load(initialImgs[0]!);
+    expect(container.querySelectorAll("img")).toHaveLength(1);
+    expect(container.querySelector('[data-hero-layer="next"]')).toBeNull();
 
-    const imgs = container.querySelectorAll("img");
-    expect(imgs).toHaveLength(1);
-
-    const layer = container.querySelector("[data-hero-layout]");
-    expect(layer?.className).toContain("opacity-0");
-    expect(layer?.className).toContain("duration-500");
-
-    // Once the image finishes loading, fades to opacity-100 and mounts at most the 2nd layer (next)
-    fireEvent.load(imgs[0]!);
-    expect(layer?.className).toContain("opacity-100");
-    expect(layer?.className).not.toContain("opacity-0");
-
-    const afterLoadImgs = container.querySelectorAll("img");
-    expect(afterLoadImgs).toHaveLength(2);
-    expect(afterLoadImgs[0]?.getAttribute("data-preload")).toBe("true");
-    expect(afterLoadImgs[0]?.getAttribute("data-quality")).toBe("85");
-    expect(afterLoadImgs[0]?.getAttribute("sizes")).toBe("100vw");
-    expect(afterLoadImgs[1]?.getAttribute("data-preload")).toBeNull();
-    expect(afterLoadImgs[1]?.getAttribute("data-quality")).toBe("85");
-
-    // No carousel arrows or pagination dots exist; scroll-down button stays intact
+    // Sem controles de carrossel; botão de rolagem preservado
     expect(container.querySelector('[data-hero-controls="true"]')).toBeNull();
     expect(
       screen.queryByRole("button", { name: /Cenário anterior/i })

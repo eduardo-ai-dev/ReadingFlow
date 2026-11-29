@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { buildAuthHrefWithNext } from "@/features/auth/rules";
@@ -27,14 +26,12 @@ function resolveLayoutSrc(
 }
 
 /**
- * HeroRotator — Exibe um cenário aleatório da landing page (descoberto em `public/landing-layouts/`)
- * a cada recarregamento da página (F5), sem repetir a imagem anterior e sem controles de carrossel:
- * - Render inicial / SSR: `activeIndex = null` mantendo o fundo Onyx (#141514) sem erro de hidratação.
- * - Ao montar no cliente: sorteia um índice diferente do último salvo em `sessionStorage` e revela
- *   a imagem com fade suave (`opacity-0` -> `opacity-100`, `duration-500`).
- * - Mantém no máximo 2 camadas de imagem no DOM (ativa com `preload` + próxima pré-estagiada após o load da ativa).
- * - Direção de arte mobile: em viewports `< 768px`, entrega recorte retrato dedicado (`1080×1920`, `mobileSrc`)
- *   ou `mobileObjectPosition` ajustado, evitando ampliação excessiva de foto 16:9 em tela vertical.
+ * HeroRotator — Exibe o cenário da landing page via `<picture>` com variantes estáticas
+ * AVIF/WebP (`1280w`/`1920w`/`2560w` desktop <= 250 KB e `480w`/`768w` mobile <= 120 KB):
+ * - Render inicial / SSR determinístico (`layouts[0]`): imagem descoberta imediatamente para LCP rápido,
+ *   sem mismatch de hidratação.
+ * - Sem pré-carga especulativa do 2º herói: apenas 1 camada `<picture>`/`<img>` ativa no DOM.
+ * - Em recarregamentos no cliente, rotaciona sem repetir o último índice salvo em `sessionStorage`.
  */
 const FALLBACK_HERO_SRC = "/hero-library-4k.webp";
 
@@ -45,7 +42,6 @@ export function HeroRotator({
 }: HeroRotatorProps) {
   const count = layouts.length;
   const [openHotspotId, setOpenHotspotId] = useState<string | null>(null);
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
 
@@ -65,27 +61,12 @@ export function HeroRotator({
 
   const activeLayout =
     activeIndex !== null ? (layouts[activeIndex] ?? null) : null;
-  const nextIndex =
-    activeIndex !== null && count > 1 ? (activeIndex + 1) % count : null;
-  const nextLayout =
-    nextIndex !== null && nextIndex !== activeIndex
-      ? (layouts[nextIndex] ?? null)
-      : null;
 
   const rawActiveSrc = activeLayout
     ? resolveLayoutSrc(activeLayout, isMobileViewport)
     : null;
-  const activeResolvedSrc =
-    rawActiveSrc && failedSrc === rawActiveSrc
-      ? FALLBACK_HERO_SRC
-      : rawActiveSrc;
-  const nextResolvedSrc = nextLayout
-    ? resolveLayoutSrc(nextLayout, isMobileViewport)
-    : null;
-
-  const isImageLoaded = Boolean(
-    activeResolvedSrc && loadedSrc === activeResolvedSrc
-  );
+  const isUsingFallback = Boolean(rawActiveSrc && failedSrc === rawActiveSrc);
+  const activeResolvedSrc = isUsingFallback ? FALLBACK_HERO_SRC : rawActiveSrc;
 
   const imagePositionVars = activeLayout
     ? ({
@@ -93,15 +74,6 @@ export function HeroRotator({
         "--hero-pos-mobile": activeLayout.mobileSrc
           ? "50% 50%"
           : activeLayout.mobileObjectPosition,
-      } as CSSProperties)
-    : undefined;
-
-  const nextImagePositionVars = nextLayout
-    ? ({
-        "--hero-pos-desktop": nextLayout.objectPosition,
-        "--hero-pos-mobile": nextLayout.mobileSrc
-          ? "50% 50%"
-          : nextLayout.mobileObjectPosition,
       } as CSSProperties)
     : undefined;
 
@@ -113,7 +85,7 @@ export function HeroRotator({
       data-hero-active-index={activeIndex !== null ? activeIndex : undefined}
       className={styles.heroSection}
     >
-      {/* 1. No máximo 2 camadas no DOM: imagem ativa (com preload e quality=85) + próxima (sem preload, após a ativa carregar) */}
+      {/* 1. Camada única ativa via <picture> (AVIF -> WebP -> fallback), sem pré-carga de 2º herói */}
       {activeLayout && activeResolvedSrc ? (
         <div
           aria-hidden="true"
@@ -127,51 +99,55 @@ export function HeroRotator({
                 ? "mobile-portrait"
                 : "desktop-landscape"
             }
-            className={`${styles.imageLayer} transition-opacity duration-500 ease-out motion-reduce:transition-none ${
-              isImageLoaded ? "opacity-100" : "opacity-0"
-            }`}
+            className={`${styles.imageLayer} opacity-100`}
             style={imagePositionVars}
           >
-            <Image
-              src={activeResolvedSrc}
-              alt={activeLayout.alt}
-              fill
-              preload
-              quality={85}
-              sizes="100vw"
-              ref={(el) => {
-                if (el?.complete && el.naturalWidth > 0) {
-                  setLoadedSrc(activeResolvedSrc);
-                }
-              }}
-              onLoad={() => setLoadedSrc(activeResolvedSrc)}
-              onError={() => {
-                if (activeResolvedSrc !== FALLBACK_HERO_SRC) {
-                  setFailedSrc(activeResolvedSrc);
-                } else {
-                  setLoadedSrc(FALLBACK_HERO_SRC);
-                }
-              }}
-            />
-          </div>
-
-          {isImageLoaded && nextLayout && nextResolvedSrc ? (
-            <div
-              data-hero-next-layout={nextLayout.filename}
-              data-hero-layer="next"
-              aria-hidden="true"
-              className={`${styles.imageLayer} pointer-events-none opacity-0`}
-              style={nextImagePositionVars}
-            >
-              <Image
-                src={nextResolvedSrc}
-                alt={nextLayout.alt}
-                fill
-                quality={85}
+            <picture className="block h-full w-full">
+              {!isUsingFallback && activeLayout.mobileAvifSrcSet ? (
+                <source
+                  media="(max-width: 767px)"
+                  type="image/avif"
+                  srcSet={activeLayout.mobileAvifSrcSet}
+                  sizes="100vw"
+                />
+              ) : null}
+              {!isUsingFallback && activeLayout.mobileWebpSrcSet ? (
+                <source
+                  media="(max-width: 767px)"
+                  type="image/webp"
+                  srcSet={activeLayout.mobileWebpSrcSet}
+                  sizes="100vw"
+                />
+              ) : null}
+              {!isUsingFallback && activeLayout.avifSrcSet ? (
+                <source
+                  type="image/avif"
+                  srcSet={activeLayout.avifSrcSet}
+                  sizes="100vw"
+                />
+              ) : null}
+              {!isUsingFallback && activeLayout.webpSrcSet ? (
+                <source
+                  type="image/webp"
+                  srcSet={activeLayout.webpSrcSet}
+                  sizes="100vw"
+                />
+              ) : null}
+              <img
+                src={activeResolvedSrc}
+                alt={activeLayout.alt}
                 sizes="100vw"
+                fetchPriority="high"
+                decoding="async"
+                className="h-full w-full object-cover select-none"
+                onError={() => {
+                  if (rawActiveSrc && activeResolvedSrc !== FALLBACK_HERO_SRC) {
+                    setFailedSrc(rawActiveSrc);
+                  }
+                }}
               />
-            </div>
-          ) : null}
+            </picture>
+          </div>
         </div>
       ) : null}
 
