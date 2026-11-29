@@ -1,5 +1,12 @@
 import "server-only";
-import { requireAuthenticatedWorkspace } from "@/server/store/memory-repository";
+import { cache } from "react";
+import {
+  loadRequestEditions,
+  loadRequestGoals,
+  loadRequestReadings,
+  loadRequestWorks,
+  requireAuthenticatedRequestContext,
+} from "@/server/db/request-context";
 import {
   computeActivityHistorySpanDays,
   evaluateReadingGoal,
@@ -13,33 +20,44 @@ import {
   computeReadingFrequencyPerWeek,
   deriveDailyReadingLedger,
 } from "@/lib/reading-metrics";
-import type { ReadingGoal } from "@/lib/domain";
+import type {
+  Edition,
+  Reading,
+  ReadingGoal,
+  UserProfile,
+  Work,
+} from "@/lib/domain";
 
 export interface EvaluatedGoalEntry {
   goal: ReadingGoal;
   evaluation: GoalEvaluation;
 }
 
-export async function getEvaluatedGoals(): Promise<{
+function buildEvaluatedGoals(params: {
+  profile: UserProfile;
+  works: Work[];
+  editions: Edition[];
+  readings: Reading[];
+  goals: ReadingGoal[];
+}): {
   todayYmd: string;
   timezone: string;
   entries: EvaluatedGoalEntry[];
-}> {
-  const ws = await requireAuthenticatedWorkspace();
-  const todayYmd = formatDateInTimezone(new Date(), ws.profile.timezone);
-  const worksById = new Map(ws.works.map((w) => [w.id, w]));
-  const editionsById = new Map(ws.editions.map((e) => [e.id, e]));
+} {
+  const { profile, works, editions, readings, goals } = params;
+  const todayYmd = formatDateInTimezone(new Date(), profile.timezone);
+  const worksById = new Map(works.map((w) => [w.id, w]));
+  const editionsById = new Map(editions.map((e) => [e.id, e]));
 
-  // Calcula ritmo diário nos dias ativos e frequência semanal pela fonte única
   const currentYearMonth = todayYmd.slice(0, 7);
   const monthStartYmd = `${currentYearMonth}-01`;
   const monthIdx = Number.parseInt(todayYmd.slice(5, 7), 10) - 1;
   const monthNameLower = (MONTH_NAMES_PT_BR[monthIdx] ?? "mês").toLowerCase();
   const ledger = deriveDailyReadingLedger(
-    ws.readings,
+    readings,
     worksById,
     editionsById,
-    ws.profile.timezone
+    profile.timezone
   );
   const monthPeriod = computeActiveDaysMetrics(
     ledger,
@@ -62,31 +80,62 @@ export async function getEvaluatedGoals(): Promise<{
   }).value;
 
   const activityDaysCount = computeActivityHistorySpanDays(
-    ws.readings,
+    readings,
     editionsById,
     todayYmd,
-    ws.profile.timezone
+    profile.timezone
   );
 
-  const entries = [...ws.goals]
+  const entries = [...goals]
     .sort((a, b) => b.startsOn.localeCompare(a.startsOn))
     .map((goal) => ({
       goal,
       evaluation: evaluateReadingGoal({
         goal,
-        readings: ws.readings,
+        readings,
         editionsById,
         todayYmd,
         activeDailyPacePages,
         readingFrequencyPerWeek,
         activityDaysCount,
-        timeZone: ws.profile.timezone,
+        timeZone: profile.timezone,
       }),
     }));
 
   return {
     todayYmd,
-    timezone: ws.profile.timezone,
+    timezone: profile.timezone,
     entries,
   };
+}
+
+const getRequestEvaluatedGoals = cache(
+  async (userId: string, profile: UserProfile) => {
+    const [works, editions, readings, goals] = await Promise.all([
+      loadRequestWorks(userId),
+      loadRequestEditions(userId),
+      loadRequestReadings(userId),
+      loadRequestGoals(userId),
+    ]);
+    return buildEvaluatedGoals({ profile, works, editions, readings, goals });
+  }
+);
+
+export async function getEvaluatedGoals(): Promise<{
+  todayYmd: string;
+  timezone: string;
+  entries: EvaluatedGoalEntry[];
+}> {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
+    const ws = ctx.demoWorkspace;
+    return buildEvaluatedGoals({
+      profile: ws.profile,
+      works: ws.works,
+      editions: ws.editions,
+      readings: ws.readings,
+      goals: ws.goals,
+    });
+  }
+  return getRequestEvaluatedGoals(ctx.userId, ctx.profile);
 }

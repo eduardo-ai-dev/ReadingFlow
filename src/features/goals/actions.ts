@@ -3,12 +3,9 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  invalidateUserWorkspaceCache,
-  isDemoWorkspace,
-  requireAuthenticatedWorkspace,
-  saveUndoSnapshot,
-} from "@/server/store/memory-repository";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
+import { recordD1UndoSnapshot } from "@/server/db/undo-manager";
+import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
 import {
   createGoalSchema,
   deleteGoalSchema,
@@ -24,8 +21,8 @@ function lastDayOfMonth(year: number, month1Based: number): number {
 export async function createGoalAction(
   rawInput: unknown
 ): Promise<{ ok: true; goalId: string } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = createGoalSchema.safeParse(rawInput);
@@ -52,9 +49,8 @@ export async function createGoalAction(
   }
 
   const goalId = `goal-${crypto.randomUUID()}`;
-  ws.goals.push({
+  await ctx.repo.insertGoal({
     id: goalId,
-    userId: ws.profile.id,
     title: sanitizePlainText(data.title, 100),
     kind: data.kind,
     period: data.period,
@@ -67,7 +63,7 @@ export async function createGoalAction(
     createdAt: new Date().toISOString(),
   });
 
-  invalidateUserWorkspaceCache(ws.profile.id);
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true, goalId };
 }
@@ -75,8 +71,8 @@ export async function createGoalAction(
 export async function updateGoalAction(
   rawInput: unknown
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = updateGoalSchema.safeParse(rawInput);
@@ -88,9 +84,8 @@ export async function updateGoalAction(
   }
 
   const { goalId, title, targetValue, endsOn } = parsed.data;
-  const goal = ws.goals.find(
-    (g) => g.id === goalId && g.userId === ws.profile.id
-  );
+  const goals = await ctx.repo.getGoals();
+  const goal = goals.find((g) => g.id === goalId && g.userId === ctx.userId);
   if (!goal) {
     return { ok: false, error: "Meta não encontrada nesta conta." };
   }
@@ -102,18 +97,19 @@ export async function updateGoalAction(
     };
   }
 
-  saveUndoSnapshot(ws, `Ajuste da meta "${goal.title}"`);
-  if (title !== undefined) {
-    goal.title = sanitizePlainText(title, 100);
-  }
-  if (targetValue !== undefined) {
-    goal.targetValue = targetValue;
-  }
-  if (endsOn !== undefined) {
-    goal.endsOn = endsOn;
-  }
+  await recordD1UndoSnapshot(ctx.userId, `Ajuste da meta "${goal.title}"`, {
+    kind: "goal_upsert",
+    goalId: goal.id,
+    previousGoal: { ...goal },
+  });
 
-  invalidateUserWorkspaceCache(ws.profile.id);
+  await ctx.repo.updateGoal(goal.id, {
+    ...(title !== undefined ? { title: sanitizePlainText(title, 100) } : {}),
+    ...(targetValue !== undefined ? { targetValue } : {}),
+    ...(endsOn !== undefined ? { endsOn } : {}),
+  });
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -121,8 +117,8 @@ export async function updateGoalAction(
 export async function togglePauseGoalAction(
   rawInput: unknown
 ): Promise<{ ok: true; paused: boolean } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = togglePauseGoalSchema.safeParse(rawInput);
@@ -130,32 +126,42 @@ export async function togglePauseGoalAction(
     return { ok: false, error: "Meta inválida." };
   }
 
-  const goal = ws.goals.find(
-    (g) => g.id === parsed.data.goalId && g.userId === ws.profile.id
+  const goals = await ctx.repo.getGoals();
+  const goal = goals.find(
+    (g) => g.id === parsed.data.goalId && g.userId === ctx.userId
   );
   if (!goal) {
     return { ok: false, error: "Meta não encontrada nesta conta." };
   }
 
-  saveUndoSnapshot(
-    ws,
+  await recordD1UndoSnapshot(
+    ctx.userId,
     parsed.data.paused
       ? `Pausa da meta "${goal.title}"`
-      : `Retomada da meta "${goal.title}"`
+      : `Retomada da meta "${goal.title}"`,
+    {
+      kind: "goal_upsert",
+      goalId: goal.id,
+      previousGoal: { ...goal },
+    }
   );
-  goal.paused = parsed.data.paused;
-  goal.pausedAt = parsed.data.paused ? new Date().toISOString() : undefined;
 
-  invalidateUserWorkspaceCache(ws.profile.id);
+  const nextPaused = parsed.data.paused;
+  await ctx.repo.updateGoal(goal.id, {
+    paused: nextPaused,
+    pausedAt: nextPaused ? new Date().toISOString() : undefined,
+  });
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
-  return { ok: true, paused: goal.paused };
+  return { ok: true, paused: nextPaused };
 }
 
 export async function deleteGoalAction(
   rawInput: unknown
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = deleteGoalSchema.safeParse(rawInput);
@@ -163,12 +169,19 @@ export async function deleteGoalAction(
     return { ok: false, error: "Meta inválida." };
   }
 
-  saveUndoSnapshot(ws, "Remoção de meta de leitura");
-  ws.goals = ws.goals.filter(
-    (g) => !(g.id === parsed.data.goalId && g.userId === ws.profile.id)
+  const goals = await ctx.repo.getGoals();
+  const existing = goals.find(
+    (g) => g.id === parsed.data.goalId && g.userId === ctx.userId
   );
+  if (existing) {
+    await recordD1UndoSnapshot(ctx.userId, "Remoção de meta de leitura", {
+      kind: "goal_delete",
+      previousGoal: { ...existing },
+    });
+    await ctx.repo.deleteGoal(existing.id);
+  }
 
-  invalidateUserWorkspaceCache(ws.profile.id);
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }
