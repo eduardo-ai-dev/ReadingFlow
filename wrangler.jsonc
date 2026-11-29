@@ -24,4 +24,21 @@
       "migrations_dir": "migrations",
     },
   ],
+  "env": {
+    "staging": {
+      "name": "readingflow-staging",
+      "vars": {
+        "AUTH_LOCAL_ENABLED": "false",
+        "DEMO_ENABLED": "false",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "readingflow-staging",
+          "database_id": "29144aca-f6c9-4485-86ab-d931efda1026",
+          "migrations_dir": "migrations",
+        },
+      ],
+    },
+  },
 }

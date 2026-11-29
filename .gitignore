@@ -22,7 +22,7 @@ node_modules/
 .dev.vars
 .dev.vars.*
 
-# SQLite local database & WAL/SHM artifacts
+# SQLite local database, WAL/SHM & D1 backup artifacts (never commit dumps/keys)
 *.db
 *.db-wal
 *.db-shm
@@ -30,6 +30,11 @@ node_modules/
 *.sqlite3
 *.sqlite-wal
 *.sqlite-shm
+*.sql
+!migrations/*.sql
+*.sql.gz
+*.enc
+backups/
 
 # Misc
 .DS_Store

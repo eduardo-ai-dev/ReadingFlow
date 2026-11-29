@@ -1,0 +1,50 @@
+name: Backup Semanal Criptografado D1
+
+on:
+  schedule:
+    # Todo domingo às 03:30 UTC (00:30 BRT)
+    - cron: "30 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-d1:
+    name: Exportar e criptografar readingflow-db
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Instalar Wrangler CLI
+        run: npm install --no-save wrangler@4.166.0
+
+      - name: Gerar backup criptografado (.sql.gz.enc)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_BACKUP_PASSPHRASE: ${{ secrets.D1_BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$D1_BACKUP_PASSPHRASE" ]; then
+            echo "::error::Cadastre CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID e D1_BACKUP_PASSPHRASE em Settings -> Secrets -> Actions."
+            exit 1
+          fi
+          node scripts/d1-backup.mjs --db readingflow-db --out-dir backups
+
+      - name: Publicar apenas artefato criptografado (.sql.gz.enc + .sha256)
+        uses: actions/upload-artifact@v4
+        with:
+          name: readingflow-d1-backup-${{ github.run_id }}
+          path: |
+            backups/*.sql.gz.enc
+            backups/*.sql.gz.enc.sha256
+          if-no-files-found: error
+          retention-days: 60
