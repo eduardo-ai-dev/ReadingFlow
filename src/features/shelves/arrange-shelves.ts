@@ -108,6 +108,49 @@ export interface ShelfPresetDefinition {
   config: Omit<ShelfThemeConfig, "presetId" | "organizationMode">;
 }
 
+export const SPINE_COLOR_CHOICES: ReadonlyArray<{
+  hex: string;
+  label: string;
+}> = [
+  { hex: "#141514", label: "Ébano" },
+  { hex: "#2D4F3E", label: "Verde Musgo" },
+  { hex: "#722F3E", label: "Bordô" },
+  { hex: "#A63D2F", label: "Terracota" },
+  { hex: "#C8A46E", label: "Camel" },
+  { hex: "#2B5B84", label: "Azul Noturno" },
+  { hex: "#6D442B", label: "Nogueira" },
+  { hex: "#F5F2EB", label: "Pergaminho" },
+];
+
+export const DOT_PALETTE_PRESETS: ReadonlyArray<{
+  label: string;
+  dots: string[];
+}> = [
+  { label: "Preto & Verde", dots: ["#1E1D1B", "#2D4F3E"] },
+  {
+    label: "Cores Vivas",
+    dots: ["#A62C2B", "#D97724", "#EAB308", "#2B5B84"],
+  },
+  { label: "Marfim & Nogueira", dots: ["#F5F2EB", "#6D442B"] },
+  { label: "Bordô & Ouro", dots: ["#722F3E", "#C8A46E", "#1E1D1B"] },
+];
+
+export const SPINE_COLOR_SWATCHES: ReadonlyArray<{
+  hex: string;
+  label: string;
+}> = [
+  { hex: "#2B2D2B", label: "Grafite" },
+  { hex: "#722F3E", label: "Bordô" },
+  { hex: "#9B3A3A", label: "Carmim" },
+  { hex: "#BD6633", label: "Terracota" },
+  { hex: "#C4A13B", label: "Ocre" },
+  { hex: "#3A6652", label: "Verde Floresta" },
+  { hex: "#385B94", label: "Azul Cobalto" },
+  { hex: "#5E4287", label: "Ameixa" },
+  { hex: "#78523A", label: "Nogueira" },
+  { hex: "#D8D2C6", label: "Marfim" },
+];
+
 export const SHELF_PRESETS: readonly ShelfPresetDefinition[] = [
   {
     id: "classica",

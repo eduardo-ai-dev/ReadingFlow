@@ -8,6 +8,7 @@ import { resolveBestCover } from "@/features/catalog/search-client";
 import type { BookSearchResult } from "@/features/catalog/search-types";
 import type { BookFormat } from "@/lib/domain";
 import type { VirtualBookItem } from "@/features/shelves/virtual-bookshelf";
+import { SPINE_COLOR_CHOICES } from "@/features/shelves/arrange-shelves";
 import { BookSearchAutocomplete } from "@/components/BookSearchAutocomplete";
 import { useIsDemoSession } from "@/components/DemoSessionContext";
 import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
@@ -21,32 +22,6 @@ export interface ArrangeQuickAddModalProps {
   onClose: () => void;
   onBookAdded: (book: VirtualBookItem, targetShelfKey: string) => void;
 }
-
-const SPINE_COLOR_CHOICES = [
-  { hex: "#141514", label: "Ébano" } /* theme-exempt: cor física de lombada */,
-  {
-    hex: "#2D4F3E",
-    label: "Verde Musgo",
-  } /* theme-exempt: cor física de lombada */,
-  { hex: "#722F3E", label: "Bordô" } /* theme-exempt: cor física de lombada */,
-  {
-    hex: "#A63D2F",
-    label: "Terracota",
-  } /* theme-exempt: cor física de lombada */,
-  { hex: "#C8A46E", label: "Camel" } /* theme-exempt: cor física de lombada */,
-  {
-    hex: "#2B5B84",
-    label: "Azul Noturno",
-  } /* theme-exempt: cor física de lombada */,
-  {
-    hex: "#6D442B",
-    label: "Nogueira",
-  } /* theme-exempt: cor física de lombada */,
-  {
-    hex: "#F5F2EB",
-    label: "Pergaminho",
-  } /* theme-exempt: cor física de lombada */,
-];
 
 export function ArrangeQuickAddModal({
   open,
