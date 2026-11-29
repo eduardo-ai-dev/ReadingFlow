@@ -3,13 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { DEMO_READONLY_ERROR } from "@/lib/auth-demo";
-import {
-  ensureWorkspaceSettings,
-  invalidateUserWorkspaceCache,
-  isDemoWorkspace,
-  requireAuthenticatedWorkspace,
-  saveUndoSnapshot,
-} from "@/server/store/memory-repository";
+import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
+import { mapSettingsRowToUserSettings } from "@/server/db/orm-repository";
+import { evictLegacyMemoryUser } from "@/server/store/memory-repository";
 import {
   EMPTY_PERSISTED_SHELF_LAYOUT,
   parsePersistedShelfLayout,
@@ -33,10 +29,31 @@ const saveShelfCustomizationSchema = z.object({
     .optional(),
 });
 
+function serializeSettingsForD1(settings: UserSettings) {
+  return {
+    theme: settings.theme,
+    density: settings.density,
+    motion: settings.motion,
+    fx: settings.fx,
+    shelfLayoutJson: JSON.stringify(settings.shelfLayout),
+    ambientPreferencesJson: JSON.stringify(settings.ambientPreferences),
+    focusDefaultMode: settings.focusDefaultMode,
+    hapticsEnabled: settings.hapticsEnabled ?? true,
+    onboardingGuideJson: JSON.stringify(
+      settings.onboardingGuide ?? {
+        dismissed: false,
+        reopened: false,
+        completedSteps: [],
+      }
+    ),
+    updatedAt: settings.updatedAt,
+  };
+}
+
 /**
  * Operação ÚNICA de salvamento da personalização da Estante 3D vinculada à conta:
  * persiste `shelfLayout` em `user_settings`, reordena exemplares próprios e aplica
- * cores manuais de lombada na mesma operação, invalidando o cache do usuário.
+ * cores manuais de lombada na mesma operação atômica (`d1.batch()`).
  */
 export async function saveShelfCustomizationAction(
   rawInput: unknown
@@ -44,8 +61,8 @@ export async function saveShelfCustomizationAction(
   | { ok: true; layout: PersistedShelfLayout; updatedAt: string }
   | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = saveShelfCustomizationSchema.safeParse(rawInput);
@@ -61,15 +78,22 @@ export async function saveShelfCustomizationAction(
       ? structuredClone(EMPTY_PERSISTED_SHELF_LAYOUT)
       : parsePersistedShelfLayout(JSON.stringify(parsed.data.layout));
 
-  saveUndoSnapshot(ws, "Personalização da Estante 3D");
+  const [items, editions, settingsRow] = await Promise.all([
+    parsed.data.orderedItemIds?.length || parsed.data.colorOverridesByItemId
+      ? ctx.repo.getLibraryItems()
+      : Promise.resolve([]),
+    parsed.data.colorOverridesByItemId
+      ? ctx.repo.getEditions()
+      : Promise.resolve([]),
+    ctx.repo.getUserSettings(),
+  ]);
 
-  // 1. Reordenação atômica restrita aos exemplares da conta autenticada (deduplicada para jamais perder ou duplicar exemplares)
+  // 1. Reordenação atômica restrita aos exemplares da conta autenticada
+  const positionUpdates: Array<{ id: string; shelfPosition: number }> = [];
   if (parsed.data.orderedItemIds && parsed.data.orderedItemIds.length > 0) {
     const uniqueOrderedIds = Array.from(new Set(parsed.data.orderedItemIds));
     const ownedItemsById = new Map(
-      ws.items
-        .filter((it) => it.userId === ws.profile.id)
-        .map((it) => [it.id, it])
+      items.filter((it) => it.userId === ctx.userId).map((it) => [it.id, it])
     );
     const validOrdered = uniqueOrderedIds
       .map((id) => ownedItemsById.get(id))
@@ -78,47 +102,76 @@ export async function saveShelfCustomizationAction(
     if (validOrdered.length > 0) {
       const reorderedSet = new Set(validOrdered.map((it) => it.id));
       let cursor = 0;
-      ws.items = ws.items.map((it) => {
+      const reordered = items.map((it) => {
         if (!reorderedSet.has(it.id)) return it;
         return validOrdered[cursor++] ?? it;
       });
-      for (let i = 0; i < ws.items.length; i += 1) {
-        ws.items[i]!.shelfPosition = i;
+      for (let i = 0; i < reordered.length; i += 1) {
+        const it = reordered[i]!;
+        if (it.shelfPosition !== i) {
+          positionUpdates.push({ id: it.id, shelfPosition: i });
+        }
       }
     }
   }
 
   // 2. Cores manuais de lombada restritas às edições próprias da conta
+  const spineUpdates: Array<{
+    editionId: string;
+    itemIds: string[];
+    spineColor: string;
+    spineAccent: string;
+  }> = [];
   if (parsed.data.colorOverridesByItemId) {
     for (const [itemId, rawHex] of Object.entries(
       parsed.data.colorOverridesByItemId
     )) {
-      const item = ws.items.find(
-        (it) => it.id === itemId && it.userId === ws.profile.id
+      const item = items.find(
+        (it) => it.id === itemId && it.userId === ctx.userId
       );
       if (!item) continue;
-      const edition = ws.editions.find(
+      const edition = editions.find(
         (e) =>
           e.id === item.editionId &&
-          (e.ownerId === null || e.ownerId === ws.profile.id)
+          (e.ownerId === null || e.ownerId === ctx.userId)
       );
       if (!edition) continue;
       const clamped = clampPaperHsl(rawHex);
-      edition.coverColor = clamped;
-      edition.coverAccentColor = deriveSpineAccentHex(
+      const accent = deriveSpineAccentHex(
         clamped,
         edition.isbn13 ?? edition.workId ?? edition.id
       );
+      const matchingItemIds = items
+        .filter((it) => it.editionId === edition.id)
+        .map((it) => it.id);
+      spineUpdates.push({
+        editionId: edition.id,
+        itemIds: matchingItemIds,
+        spineColor: clamped,
+        spineAccent: accent,
+      });
     }
   }
 
-  // 3. Persiste o layout completo em user_settings da conta
-  const settings = ensureWorkspaceSettings(ws);
+  // 3. Persiste o layout completo em user_settings da conta via d1.batch()
+  const currentSettings = mapSettingsRowToUserSettings(
+    settingsRow,
+    ctx.profile
+  );
   const updatedAt = new Date().toISOString();
-  settings.shelfLayout = normalizedLayout;
-  settings.updatedAt = updatedAt;
+  const nextSettings: UserSettings = {
+    ...currentSettings,
+    shelfLayout: normalizedLayout,
+    updatedAt,
+  };
 
-  invalidateUserWorkspaceCache(ws.profile.id);
+  await ctx.repo.batchSaveShelfCustomization({
+    positionUpdates,
+    spineUpdates,
+    settings: serializeSettingsForD1(nextSettings),
+  });
+
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/estante-3d");
   revalidatePath("/estante-3d/arrumar");
   revalidatePath("/painel");
@@ -143,8 +196,8 @@ export async function importLegacyLocalSettingsAction(
 ): Promise<
   { ok: true; settings: UserSettings } | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = importLegacyLocalSchema.safeParse(rawInput);
@@ -152,7 +205,8 @@ export async function importLegacyLocalSettingsAction(
     return { ok: false, error: "Dados locais legados inválidos." };
   }
 
-  const settings = ensureWorkspaceSettings(ws);
+  const settingsRow = await ctx.repo.getUserSettings();
+  const settings = mapSettingsRowToUserSettings(settingsRow, ctx.profile);
   let changed = false;
 
   if (parsed.data.shelfLayoutRaw) {
@@ -168,13 +222,13 @@ export async function importLegacyLocalSettingsAction(
       parsed.data.ambientPreferences as Partial<AmbientPreferences>
     );
     settings.ambientPreferences = normalized;
-    ws.profile.focusAmbientPreferences = normalized;
     changed = true;
   }
 
   if (changed) {
     settings.updatedAt = new Date().toISOString();
-    invalidateUserWorkspaceCache(ws.profile.id);
+    await ctx.repo.upsertUserSettings(serializeSettingsForD1(settings));
+    evictLegacyMemoryUser(ctx.userId);
     revalidatePath("/", "layout");
   }
 
@@ -195,8 +249,8 @@ export async function updateOnboardingGuideAction(
   | { ok: true; onboardingGuide: OnboardingGuideState }
   | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = updateOnboardingGuideSchema.safeParse(rawInput);
@@ -207,7 +261,8 @@ export async function updateOnboardingGuideAction(
     };
   }
 
-  const settings = ensureWorkspaceSettings(ws);
+  const settingsRow = await ctx.repo.getUserSettings();
+  const settings = mapSettingsRowToUserSettings(settingsRow, ctx.profile);
   const current: OnboardingGuideState = settings.onboardingGuide ?? {
     dismissed: false,
     reopened: false,
@@ -242,7 +297,8 @@ export async function updateOnboardingGuideAction(
   }
 
   settings.updatedAt = nowIso;
-  invalidateUserWorkspaceCache(ws.profile.id);
+  await ctx.repo.upsertUserSettings(serializeSettingsForD1(settings));
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/painel");
   revalidatePath("/configuracoes");
 
@@ -264,8 +320,8 @@ export async function updateHapticsPreferenceAction(
 ): Promise<
   { ok: true; hapticsEnabled: boolean } | { ok: false; error: string }
 > {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = updateHapticsSchema.safeParse(rawInput);
@@ -273,10 +329,13 @@ export async function updateHapticsPreferenceAction(
     return { ok: false, error: "Preferência de vibração inválida." };
   }
 
-  const settings = ensureWorkspaceSettings(ws);
+  const settingsRow = await ctx.repo.getUserSettings();
+  const settings = mapSettingsRowToUserSettings(settingsRow, ctx.profile);
   settings.hapticsEnabled = parsed.data.hapticsEnabled;
   settings.updatedAt = new Date().toISOString();
-  invalidateUserWorkspaceCache(ws.profile.id);
+
+  await ctx.repo.upsertUserSettings(serializeSettingsForD1(settings));
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/configuracoes");
 
   return { ok: true, hapticsEnabled: settings.hapticsEnabled };

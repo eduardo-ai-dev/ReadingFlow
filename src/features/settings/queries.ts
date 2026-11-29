@@ -1,9 +1,8 @@
 import "server-only";
 import {
-  cachedWorkspaceQuery,
-  ensureWorkspaceSettings,
-  requireAuthenticatedWorkspace,
-} from "@/server/store/memory-repository";
+  getRequestUserSettings,
+  requireAuthenticatedRequestContext,
+} from "@/server/db/request-context";
 import type { UserSettings } from "@/lib/domain";
 
 /**
@@ -11,9 +10,10 @@ import type { UserSettings } from "@/lib/domain";
  * Sempre vinculado ao `user_id` da sessão atual, sem vazar entre usuários.
  */
 export async function getUserSettings(): Promise<UserSettings> {
-  const ws = await requireAuthenticatedWorkspace();
-  return cachedWorkspaceQuery(ws, "settings:current", () => {
-    const settings = ensureWorkspaceSettings(ws);
-    return structuredClone(settings);
-  });
+  await requireAuthenticatedRequestContext();
+  const settings = await getRequestUserSettings();
+  if (!settings) {
+    throw new Error("Preferências da conta não disponíveis.");
+  }
+  return structuredClone(settings);
 }

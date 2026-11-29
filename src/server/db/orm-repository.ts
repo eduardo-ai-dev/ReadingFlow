@@ -3083,6 +3083,99 @@ export async function ormBatchPurchaseWishlistItem(params: {
   await d1.batch(stmts);
 }
 
+export async function ormBatchSaveShelfCustomization(params: {
+  userId: string;
+  positionUpdates: Array<{ id: string; shelfPosition: number }>;
+  spineUpdates: Array<{
+    editionId: string;
+    itemIds: string[];
+    spineColor: string;
+    spineAccent: string;
+  }>;
+  settings: {
+    theme: string;
+    density: string;
+    motion: string;
+    fx: string;
+    shelfLayoutJson: string;
+    ambientPreferencesJson: string;
+    focusDefaultMode: string;
+    hapticsEnabled: boolean;
+    onboardingGuideJson: string;
+    updatedAt: string;
+  };
+}): Promise<void> {
+  const safeUserId = assertNonEmptyUserId(params.userId);
+  const d1 = getD1Database();
+  const stmts: ReturnType<typeof d1.prepare>[] = [];
+
+  for (const pos of params.positionUpdates) {
+    stmts.push(
+      d1
+        .prepare(
+          "UPDATE library_items SET shelf_position = ? WHERE id = ? AND user_id = ?"
+        )
+        .bind(pos.shelfPosition, pos.id, safeUserId)
+    );
+  }
+
+  for (const sp of params.spineUpdates) {
+    stmts.push(
+      d1
+        .prepare(
+          "UPDATE editions SET cover_color = ?, spine_accent = ? WHERE id = ? AND user_id = ?"
+        )
+        .bind(sp.spineColor, sp.spineAccent, sp.editionId, safeUserId)
+    );
+    for (const itemId of sp.itemIds) {
+      stmts.push(
+        d1
+          .prepare(
+            "UPDATE library_items SET spine_color = ?, spine_accent = ? WHERE id = ? AND user_id = ?"
+          )
+          .bind(sp.spineColor, sp.spineAccent, itemId, safeUserId)
+      );
+    }
+  }
+
+  const s = params.settings;
+  stmts.push(
+    d1
+      .prepare(
+        `INSERT INTO user_settings (
+          user_id, theme, density, motion, fx, shelf_layout_json, ambient_preferences_json,
+          focus_default_mode, haptics_enabled, onboarding_guide_json, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          theme = excluded.theme,
+          density = excluded.density,
+          motion = excluded.motion,
+          fx = excluded.fx,
+          shelf_layout_json = excluded.shelf_layout_json,
+          ambient_preferences_json = excluded.ambient_preferences_json,
+          focus_default_mode = excluded.focus_default_mode,
+          haptics_enabled = excluded.haptics_enabled,
+          onboarding_guide_json = excluded.onboarding_guide_json,
+          updated_at = excluded.updated_at`
+      )
+      .bind(
+        safeUserId,
+        s.theme,
+        s.density,
+        s.motion,
+        s.fx,
+        s.shelfLayoutJson,
+        s.ambientPreferencesJson,
+        s.focusDefaultMode,
+        s.hapticsEnabled ? 1 : 0,
+        s.onboardingGuideJson,
+        s.updatedAt
+      )
+  );
+
+  await d1.batch(stmts);
+}
+
 /**
  * Fábrica de repositório D1 estritamente escopada a um único `userId` (`repo(userId)`).
  * Toda leitura e mutação fixa o `userId` no servidor, bloqueando acesso cruzado entre contas.
@@ -3230,6 +3323,12 @@ export function createUserRepository(rawUserId: string) {
     batchPurchaseWishlistItem: (
       params: Omit<Parameters<typeof ormBatchPurchaseWishlistItem>[0], "userId">
     ) => ormBatchPurchaseWishlistItem({ ...params, userId }),
+    batchSaveShelfCustomization: (
+      params: Omit<
+        Parameters<typeof ormBatchSaveShelfCustomization>[0],
+        "userId"
+      >
+    ) => ormBatchSaveShelfCustomization({ ...params, userId }),
     loadWorkspace: () => ormLoadUserWorkspace(userId),
   };
 }

@@ -23,8 +23,14 @@ import {
   isDemoWorkspace,
   requireAuthenticatedWorkspace,
 } from "@/server/store/memory-repository";
-import { requireAuthenticatedRequestContext } from "@/server/db/request-context";
-import { ormGetUndoSnapshot } from "@/server/db/orm-repository";
+import {
+  getAuthenticatedRequestContext,
+  requireAuthenticatedRequestContext,
+} from "@/server/db/request-context";
+import {
+  mapSettingsRowToUserSettings,
+  ormGetUndoSnapshot,
+} from "@/server/db/orm-repository";
 import { executeD1Undo } from "@/server/db/undo-manager";
 import {
   ambientPreferencesSchema,
@@ -1449,8 +1455,8 @@ export async function completeOnboardingAction(rawInput: {
   preferredFormats: Array<"physical" | "digital" | "audio">;
   annualTargetBooks?: number;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = onboardingSchema.safeParse(rawInput);
@@ -1461,33 +1467,35 @@ export async function completeOnboardingAction(rawInput: {
     };
   }
 
-  ws.profile.onboardingGoal = parsed.data.goal;
-  ws.profile.preferredFormats = parsed.data.preferredFormats;
-  ws.profile.onboardingCompleted = true;
+  await ctx.repo.updateUser({
+    onboardingCompleted: true,
+    onboardingGoal: parsed.data.goal,
+    preferredFormatsJson: JSON.stringify(parsed.data.preferredFormats),
+  });
 
-  if (parsed.data.annualTargetBooks && ws.goals.length === 0) {
-    const year = Number(
-      formatDateInTimezone(new Date(), ws.profile.timezone).slice(0, 4)
-    );
-    ws.goals.push({
-      id: `goal-${crypto.randomUUID()}`,
-      userId: ws.profile.id,
-      title: `Meta Anual ${year}`,
-      kind: "books",
-      period: "year",
-      startsOn: `${year}-01-01`,
-      endsOn: `${year}-12-31`,
-      targetValue: parsed.data.annualTargetBooks,
-      tolerancePercent: 5,
-      countRereads: ws.profile.goalsCountRereads,
-      createdAt: new Date().toISOString(),
-    });
+  if (parsed.data.annualTargetBooks) {
+    const existingGoals = await ctx.repo.getGoals();
+    if (existingGoals.length === 0) {
+      const year = Number(
+        formatDateInTimezone(new Date(), ctx.profile.timezone).slice(0, 4)
+      );
+      await ctx.repo.insertGoal({
+        id: `goal-${crypto.randomUUID()}`,
+        title: `Meta Anual ${year}`,
+        kind: "books",
+        period: "year",
+        startsOn: `${year}-01-01`,
+        endsOn: `${year}-12-31`,
+        targetValue: parsed.data.annualTargetBooks,
+        tolerancePercent: 5,
+        countRereads: ctx.profile.goalsCountRereads,
+        paused: false,
+        createdAt: new Date().toISOString(),
+      });
+    }
   }
 
-  await ormUpdateUser(ws.profile.id, { onboardingCompleted: true }).catch(
-    () => {}
-  );
-
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -1537,28 +1545,43 @@ export async function updateThemePreferencesAction(rawInput: {
     fx: nextFx,
   });
 
-  const ws = await getAuthenticatedWorkspace();
-  if (ws && !isDemoWorkspace(ws)) {
-    ws.profile = {
-      ...ws.profile,
-      ...(nextTheme ? { theme: nextTheme } : {}),
-      ...(nextDensity ? { density: nextDensity } : {}),
-      ...(nextMotion ? { motion: nextMotion } : {}),
-      ...(nextFx ? { fx: nextFx } : {}),
-    };
-    const settings = ensureWorkspaceSettings(ws);
-    if (nextTheme) settings.theme = nextTheme;
-    if (nextDensity) settings.density = nextDensity;
-    if (nextMotion) settings.motion = nextMotion;
-    if (nextFx) settings.fx = nextFx;
-    settings.updatedAt = new Date().toISOString();
-    invalidateUserWorkspaceCache(ws.profile.id);
+  const ctx = await getAuthenticatedRequestContext();
+  if (ctx && !ctx.isDemo) {
+    const settingsRow = await ctx.repo.getUserSettings();
+    const settings = mapSettingsRowToUserSettings(settingsRow, ctx.profile);
+    const updatedAt = new Date().toISOString();
+    const resolvedTheme = nextTheme ?? settings.theme;
+    const resolvedDensity = nextDensity ?? settings.density;
+    const resolvedMotion = nextMotion ?? settings.motion;
+    const resolvedFx = nextFx ?? settings.fx;
 
-    await ormUpdateUser(ws.profile.id, {
-      ...(nextTheme ? { theme: nextTheme } : {}),
-      ...(nextDensity ? { density: nextDensity } : {}),
-      ...(nextMotion ? { motion: nextMotion } : {}),
-    }).catch(() => {});
+    await Promise.all([
+      ctx.repo.updateUser({
+        ...(nextTheme ? { theme: nextTheme } : {}),
+        ...(nextDensity ? { density: nextDensity } : {}),
+        ...(nextMotion ? { motion: nextMotion } : {}),
+        ...(nextFx ? { fx: nextFx } : {}),
+      }),
+      ctx.repo.upsertUserSettings({
+        theme: resolvedTheme,
+        density: resolvedDensity,
+        motion: resolvedMotion,
+        fx: resolvedFx,
+        shelfLayoutJson: JSON.stringify(settings.shelfLayout),
+        ambientPreferencesJson: JSON.stringify(settings.ambientPreferences),
+        focusDefaultMode: settings.focusDefaultMode,
+        hapticsEnabled: settings.hapticsEnabled ?? true,
+        onboardingGuideJson: JSON.stringify(
+          settings.onboardingGuide ?? {
+            dismissed: false,
+            reopened: false,
+            completedSteps: [],
+          }
+        ),
+        updatedAt,
+      }),
+    ]);
+    evictLegacyMemoryUser(ctx.userId);
   }
 
   return {
@@ -1567,7 +1590,7 @@ export async function updateThemePreferencesAction(rawInput: {
     density: nextDensity,
     motion: nextMotion,
     fx: nextFx,
-    persistedToProfile: Boolean(ws && !isDemoWorkspace(ws)),
+    persistedToProfile: Boolean(ctx && !ctx.isDemo),
   };
 }
 
@@ -1587,21 +1610,34 @@ export async function updateAmbientPreferencesAction(
   }
 
   const normalized = normalizeAmbientPreferences(parsed.data);
-  const ws = await getAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await getAuthenticatedRequestContext();
+  if (ctx?.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
-  if (ws) {
-    ws.profile = {
-      ...ws.profile,
-      focusAmbientPreferences: normalized,
-    };
-    const settings = ensureWorkspaceSettings(ws);
-    settings.ambientPreferences = normalized;
-    settings.updatedAt = new Date().toISOString();
-    invalidateUserWorkspaceCache(ws.profile.id);
+  if (ctx) {
+    const settingsRow = await ctx.repo.getUserSettings();
+    const settings = mapSettingsRowToUserSettings(settingsRow, ctx.profile);
+    await ctx.repo.upsertUserSettings({
+      theme: settings.theme,
+      density: settings.density,
+      motion: settings.motion,
+      fx: settings.fx,
+      shelfLayoutJson: JSON.stringify(settings.shelfLayout),
+      ambientPreferencesJson: JSON.stringify(normalized),
+      focusDefaultMode: settings.focusDefaultMode,
+      hapticsEnabled: settings.hapticsEnabled ?? true,
+      onboardingGuideJson: JSON.stringify(
+        settings.onboardingGuide ?? {
+          dismissed: false,
+          reopened: false,
+          completedSteps: [],
+        }
+      ),
+      updatedAt: new Date().toISOString(),
+    });
+    evictLegacyMemoryUser(ctx.userId);
   }
-  return { ok: true, persistedToProfile: Boolean(ws) };
+  return { ok: true, persistedToProfile: Boolean(ctx) };
 }
 
 export async function updateProfileAction(rawInput: {
@@ -1617,8 +1653,8 @@ export async function updateProfileAction(rawInput: {
   maxSimultaneousReadings?: number;
   telemetryOptOut?: boolean;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ws = await requireAuthenticatedWorkspace();
-  if (isDemoWorkspace(ws)) {
+  const ctx = await requireAuthenticatedRequestContext();
+  if (ctx.isDemo) {
     return { ok: false, error: DEMO_READONLY_ERROR };
   }
   const parsed = updateProfileSchema.safeParse(rawInput);
@@ -1646,8 +1682,8 @@ export async function updateProfileAction(rawInput: {
     ? normalizeFxPreference(parsed.data.fx)
     : undefined;
 
-  ws.profile = {
-    ...ws.profile,
+  const nextProfile = {
+    ...ctx.profile,
     ...(parsed.data.displayName
       ? { displayName: sanitizePlainText(parsed.data.displayName, 60) }
       : {}),
@@ -1671,18 +1707,46 @@ export async function updateProfileAction(rawInput: {
       : {}),
   };
 
+  await ctx.repo.updateUser({
+    displayName: nextProfile.displayName,
+    timezone: nextProfile.timezone,
+    theme: nextProfile.theme,
+    density: nextProfile.density ?? "comfortable",
+    motion: nextProfile.motion ?? "system",
+    fx: nextProfile.fx ?? "full",
+    defaultCurrency: nextProfile.defaultCurrency,
+    threeD: nextProfile.threeD,
+    goalsCountRereads: nextProfile.goalsCountRereads,
+    maxSimultaneousReadings: nextProfile.maxSimultaneousReadings,
+    telemetryOptOut: nextProfile.telemetryOptOut,
+  });
+
   if (
     normalizedTheme ||
     normalizedDensity ||
     normalizedMotion ||
     normalizedFx
   ) {
-    const settings = ensureWorkspaceSettings(ws);
-    if (normalizedTheme) settings.theme = normalizedTheme;
-    if (normalizedDensity) settings.density = normalizedDensity;
-    if (normalizedMotion) settings.motion = normalizedMotion;
-    if (normalizedFx) settings.fx = normalizedFx;
-    settings.updatedAt = new Date().toISOString();
+    const settingsRow = await ctx.repo.getUserSettings();
+    const settings = mapSettingsRowToUserSettings(settingsRow, nextProfile);
+    await ctx.repo.upsertUserSettings({
+      theme: normalizedTheme ?? settings.theme,
+      density: normalizedDensity ?? settings.density,
+      motion: normalizedMotion ?? settings.motion,
+      fx: normalizedFx ?? settings.fx,
+      shelfLayoutJson: JSON.stringify(settings.shelfLayout),
+      ambientPreferencesJson: JSON.stringify(settings.ambientPreferences),
+      focusDefaultMode: settings.focusDefaultMode,
+      hapticsEnabled: settings.hapticsEnabled ?? true,
+      onboardingGuideJson: JSON.stringify(
+        settings.onboardingGuide ?? {
+          dismissed: false,
+          reopened: false,
+          completedSteps: [],
+        }
+      ),
+      updatedAt: new Date().toISOString(),
+    });
 
     await writeThemePreferenceCookies({
       theme: normalizedTheme,
@@ -1692,21 +1756,7 @@ export async function updateProfileAction(rawInput: {
     });
   }
 
-  invalidateUserWorkspaceCache(ws.profile.id);
-
-  await ormUpdateUser(ws.profile.id, {
-    displayName: ws.profile.displayName,
-    timezone: ws.profile.timezone,
-    theme: ws.profile.theme,
-    density: ws.profile.density ?? "comfortable",
-    motion: ws.profile.motion ?? "system",
-    defaultCurrency: ws.profile.defaultCurrency,
-    threeD: ws.profile.threeD,
-    goalsCountRereads: ws.profile.goalsCountRereads,
-    maxSimultaneousReadings: ws.profile.maxSimultaneousReadings,
-    telemetryOptOut: ws.profile.telemetryOptOut,
-  }).catch(() => {});
-
+  evictLegacyMemoryUser(ctx.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }

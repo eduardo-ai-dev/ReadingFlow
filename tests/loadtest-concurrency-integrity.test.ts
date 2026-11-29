@@ -258,12 +258,12 @@ describe("Regressão de Concorrência e Integridade #3 — Logins Paralelos, Dou
       orderedItemIds: [firstThree[1]!, firstThree[1]!, firstThree[0]!],
     });
     expect(saveRes.ok).toBe(true);
-    const wsAfterSave = getMemoryStore().usersById.get("user-loadtest-301")!;
-    expect(wsAfterSave.items.length).toBe(totalBooksBefore);
-    expect(new Set(wsAfterSave.items.map((it) => it.id)).size).toBe(
+    const itemsAfterSave = await repo.getLibraryItems();
+    expect(itemsAfterSave.length).toBe(totalBooksBefore);
+    expect(new Set(itemsAfterSave.map((it) => it.id)).size).toBe(
       totalBooksBefore
     );
-    expect(wsAfterSave.items.map((it) => it.shelfPosition)).toEqual(
+    expect(itemsAfterSave.map((it) => it.shelfPosition)).toEqual(
       Array.from({ length: totalBooksBefore }, (_, i) => i)
     );
   });
