@@ -20,6 +20,10 @@ const securityHeaders = [
     value: "camera=(self), microphone=(), geolocation=()",
   },
   {
+    key: "X-Robots-Tag",
+    value: "noindex, nofollow",
+  },
+  {
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
@@ -69,7 +73,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/(.*)",
+        source: "/:path*",
         headers: securityHeaders,
       },
       {
@@ -79,10 +83,6 @@ const nextConfig: NextConfig = {
           {
             key: "Cache-Control",
             value: "private, no-store",
-          },
-          {
-            key: "X-Robots-Tag",
-            value: "noindex, nofollow",
           },
         ],
       },

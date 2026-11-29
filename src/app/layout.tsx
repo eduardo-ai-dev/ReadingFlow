@@ -77,8 +77,12 @@ export const metadata: Metadata = {
   creator: "ReadingFlow",
   publisher: "ReadingFlow",
   robots: {
-    index: true,
-    follow: true,
+    index: false,
+    follow: false,
+    googleBot: {
+      index: false,
+      follow: false,
+    },
   },
   appleWebApp: {
     capable: true,
