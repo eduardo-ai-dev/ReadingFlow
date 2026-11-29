@@ -9,6 +9,10 @@
 	],
 	"vars": {
 		"DEMO_ENABLED": "true"
+		// Pendente de confirmação do dono: preencher com a URL canônica final do ambiente
+		// e exportar a MESMA variável em tempo de build (`NEXT_PUBLIC_APP_URL=... npm run deploy`),
+		// pois o Next.js faz inline de NEXT_PUBLIC_* no build e o Wrangler aplica `vars` no runtime.
+		// "NEXT_PUBLIC_APP_URL": "https://<seu-dominio-ou-subdominio>"
 	},
 	"assets": {
 		"directory": ".open-next/assets",

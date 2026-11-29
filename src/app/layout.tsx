@@ -21,6 +21,7 @@ import {
   resolveThemeId,
 } from "@/lib/themes/themes.config";
 import { buildThemeInitScript } from "@/lib/themes/theme-init-script";
+import { normalizeAppUrl } from "@/lib/env";
 
 const hanken = Hanken_Grotesk({
   subsets: ["latin"],
@@ -56,8 +57,10 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const canonicalAppUrl = normalizeAppUrl(process.env.NEXT_PUBLIC_APP_URL);
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://readingflow.app"),
+  ...(canonicalAppUrl ? { metadataBase: new URL(canonicalAppUrl) } : {}),
   title: {
     default: "ReadingFlow — Biblioteca pessoal digital",
     template: "%s · ReadingFlow",
@@ -92,7 +95,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "pt_BR",
-    url: "https://readingflow.app",
+    ...(canonicalAppUrl ? { url: canonicalAppUrl } : {}),
     siteName: "ReadingFlow",
     title: "ReadingFlow — Biblioteca pessoal digital",
     description:
