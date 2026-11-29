@@ -3,6 +3,14 @@ import crypto from "node:crypto";
 import { eq, and, desc, asc } from "drizzle-orm";
 import { getD1Database, getOrmDb, getTestSqliteDatabase } from "./connection";
 import { getAuthSecurityConfig } from "@/server/security/auth-config";
+import { DEFAULT_AMBIENT_PREFERENCES } from "@/features/reading/ambient-catalog";
+import { EMPTY_PERSISTED_SHELF_LAYOUT } from "@/features/shelves/arrange-shelves";
+import {
+  DEFAULT_DENSITY,
+  DEFAULT_FX,
+  DEFAULT_MOTION,
+  DEFAULT_THEME_ID,
+} from "@/lib/themes/themes.config";
 import {
   usersTable,
   worksTable,
@@ -26,6 +34,7 @@ import type {
   ReadingGoal,
   WishlistItem,
   UserProfile,
+  UserSettings,
   BookFormat,
   ShelfKind,
   OwnershipStatus,
@@ -1037,6 +1046,668 @@ export async function ormLoadUserWorkspace(
   };
 }
 
+export function mapUserRowToProfile(
+  row: typeof usersTable.$inferSelect
+): UserProfile {
+  return {
+    id: row.id,
+    email: row.email,
+    displayName: row.displayName,
+    locale: "pt-BR",
+    timezone: row.timezone || "America/Sao_Paulo",
+    defaultCurrency: (row.defaultCurrency as "BRL" | "USD" | "EUR") || "BRL",
+    theme: (row.theme as UserProfile["theme"]) || DEFAULT_THEME_ID,
+    density: (row.density as UserProfile["density"]) || DEFAULT_DENSITY,
+    motion: (row.motion as UserProfile["motion"]) || DEFAULT_MOTION,
+    threeD: (row.threeD as UserProfile["threeD"]) || "auto",
+    goalsCountRereads: Boolean(row.goalsCountRereads),
+    maxSimultaneousReadings: row.maxSimultaneousReadings ?? 5,
+    telemetryOptOut: Boolean(row.telemetryOptOut),
+    onboardingCompleted: Boolean(row.onboardingCompleted),
+    preferredFormats: ["physical", "digital", "audio"],
+    acceptedTermsVersion: row.acceptedTermsVersion || "1.0",
+    acceptedTermsAt: row.acceptedTermsAt,
+  };
+}
+
+export function mapSettingsRowToUserSettings(
+  row: typeof userSettingsTable.$inferSelect | null,
+  profile: UserProfile
+): UserSettings {
+  const defaults: UserSettings = {
+    userId: profile.id,
+    theme: profile.theme ?? DEFAULT_THEME_ID,
+    density: profile.density ?? DEFAULT_DENSITY,
+    motion: profile.motion ?? DEFAULT_MOTION,
+    fx: profile.fx ?? DEFAULT_FX,
+    shelfLayout: structuredClone(EMPTY_PERSISTED_SHELF_LAYOUT),
+    ambientPreferences: structuredClone(
+      profile.focusAmbientPreferences ?? DEFAULT_AMBIENT_PREFERENCES
+    ),
+    focusDefaultMode: "free",
+    hapticsEnabled: true,
+    onboardingGuide: {
+      dismissed: false,
+      reopened: false,
+      completedSteps: [],
+    },
+    updatedAt: new Date().toISOString(),
+  };
+  if (!row) return defaults;
+  try {
+    return {
+      ...defaults,
+      theme: (row.theme as UserSettings["theme"]) || defaults.theme,
+      density: (row.density as UserSettings["density"]) || defaults.density,
+      motion: (row.motion as UserSettings["motion"]) || defaults.motion,
+      fx: (row.fx as UserSettings["fx"]) || defaults.fx,
+      shelfLayout: row.shelfLayoutJson
+        ? JSON.parse(row.shelfLayoutJson)
+        : defaults.shelfLayout,
+      ambientPreferences: row.ambientPreferencesJson
+        ? JSON.parse(row.ambientPreferencesJson)
+        : defaults.ambientPreferences,
+      focusDefaultMode:
+        (row.focusDefaultMode as UserSettings["focusDefaultMode"]) ||
+        defaults.focusDefaultMode,
+      onboardingGuide: row.onboardingGuideJson
+        ? JSON.parse(row.onboardingGuideJson)
+        : defaults.onboardingGuide,
+      updatedAt: row.updatedAt,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export interface LibraryItemCoverOverride {
+  coverUrl?: string;
+  coverSource?: Edition["coverSource"];
+  coverLocked: boolean;
+  coverSelectedAt?: string;
+  spineColor?: string;
+  spineAccent?: string;
+}
+
+export async function ormGetLibraryItemsWithCoverOverrides(
+  userId: string
+): Promise<{
+  items: LibraryItem[];
+  coverByEditionId: Map<string, LibraryItemCoverOverride>;
+}> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const db = getOrmDb();
+  const rawItemRows = await db
+    .select()
+    .from(libraryItemsTable)
+    .where(eq(libraryItemsTable.userId, safeUserId))
+    .orderBy(asc(libraryItemsTable.shelfPosition));
+
+  const coverByEditionId = new Map<string, LibraryItemCoverOverride>();
+  const items: LibraryItem[] = rawItemRows.map((r) => {
+    if (
+      r.coverUrl ||
+      r.coverLocked ||
+      r.spineColor ||
+      r.spineAccent ||
+      r.coverSource
+    ) {
+      coverByEditionId.set(r.editionId, {
+        coverUrl: r.coverUrl ?? undefined,
+        coverSource: (r.coverSource as Edition["coverSource"]) ?? null,
+        coverLocked: Boolean(r.coverLocked),
+        coverSelectedAt: r.coverSelectedAt ?? undefined,
+        spineColor: r.spineColor ?? undefined,
+        spineAccent: r.spineAccent ?? undefined,
+      });
+    }
+    return {
+      id: r.id,
+      userId: r.userId,
+      editionId: r.editionId,
+      shelfId: r.shelfId,
+      shelfPosition: r.shelfPosition,
+      status: r.status as OwnershipStatus,
+      pricePaid: r.pricePaid ?? undefined,
+      currency: r.currency,
+      acquiredOn: r.acquiredOn ?? undefined,
+      store: r.store ?? undefined,
+      condition: (r.condition as LibraryItem["condition"]) ?? undefined,
+      notes: r.notes ?? undefined,
+      createdAt: r.createdAt,
+    };
+  });
+
+  return { items, coverByEditionId };
+}
+
+export async function ormUpdateWork(
+  workId: string,
+  userId: string,
+  partial: Partial<
+    Pick<
+      Work,
+      | "title"
+      | "originalTitle"
+      | "originalLanguage"
+      | "contributors"
+      | "firstPublishedYear"
+      | "primaryGenre"
+      | "description"
+      | "fingerprint"
+    >
+  >
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .update(worksTable)
+    .set({
+      ...(partial.title !== undefined ? { title: partial.title } : {}),
+      ...(partial.originalTitle !== undefined
+        ? { originalTitle: partial.originalTitle ?? null }
+        : {}),
+      ...(partial.originalLanguage !== undefined
+        ? { originalLanguage: partial.originalLanguage ?? null }
+        : {}),
+      ...(partial.contributors !== undefined
+        ? { contributorsJson: JSON.stringify(partial.contributors) }
+        : {}),
+      ...(partial.firstPublishedYear !== undefined
+        ? { firstPublishedYear: partial.firstPublishedYear ?? null }
+        : {}),
+      ...(partial.primaryGenre !== undefined
+        ? { primaryGenre: partial.primaryGenre ?? null }
+        : {}),
+      ...(partial.description !== undefined
+        ? { description: partial.description ?? null }
+        : {}),
+      ...(partial.fingerprint !== undefined
+        ? { fingerprint: partial.fingerprint }
+        : {}),
+    })
+    .where(
+      and(
+        eq(worksTable.id, workId),
+        eq(worksTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+export async function ormUpdateEdition(
+  editionId: string,
+  userId: string,
+  partial: Partial<
+    Pick<
+      Edition,
+      | "isbn13"
+      | "isbn10"
+      | "title"
+      | "publisher"
+      | "format"
+      | "pages"
+      | "durationSeconds"
+      | "coverUrl"
+      | "coverSource"
+      | "coverLocked"
+      | "coverSelectedAt"
+      | "coverColor"
+      | "coverAccentColor"
+      | "contributors"
+      | "language"
+    >
+  >
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .update(editionsTable)
+    .set({
+      ...(partial.isbn13 !== undefined
+        ? { isbn13: partial.isbn13 ?? null }
+        : {}),
+      ...(partial.isbn10 !== undefined
+        ? { isbn10: partial.isbn10 ?? null }
+        : {}),
+      ...(partial.title !== undefined ? { title: partial.title } : {}),
+      ...(partial.publisher !== undefined
+        ? { publisher: partial.publisher ?? null }
+        : {}),
+      ...(partial.format !== undefined ? { format: partial.format } : {}),
+      ...(partial.pages !== undefined ? { pages: partial.pages ?? null } : {}),
+      ...(partial.durationSeconds !== undefined
+        ? { durationSeconds: partial.durationSeconds ?? null }
+        : {}),
+      ...(partial.coverUrl !== undefined
+        ? { coverUrl: partial.coverUrl ?? null }
+        : {}),
+      ...(partial.coverSource !== undefined
+        ? { coverSource: partial.coverSource ?? null }
+        : {}),
+      ...(partial.coverLocked !== undefined
+        ? { coverLocked: Boolean(partial.coverLocked) }
+        : {}),
+      ...(partial.coverSelectedAt !== undefined
+        ? { coverSelectedAt: partial.coverSelectedAt ?? null }
+        : {}),
+      ...(partial.coverColor !== undefined
+        ? { coverColor: partial.coverColor ?? null }
+        : {}),
+      ...(partial.coverAccentColor !== undefined
+        ? { coverAccentColor: partial.coverAccentColor ?? null }
+        : {}),
+      ...(partial.contributors !== undefined
+        ? { contributorsJson: JSON.stringify(partial.contributors) }
+        : {}),
+      ...(partial.language !== undefined ? { language: partial.language } : {}),
+    })
+    .where(
+      and(
+        eq(editionsTable.id, editionId),
+        eq(editionsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+export async function ormUpdateLibraryItem(
+  itemId: string,
+  userId: string,
+  partial: Partial<
+    Pick<
+      LibraryItem,
+      | "shelfId"
+      | "shelfPosition"
+      | "status"
+      | "pricePaid"
+      | "currency"
+      | "acquiredOn"
+      | "store"
+      | "condition"
+      | "notes"
+    >
+  >
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .update(libraryItemsTable)
+    .set({
+      ...(partial.shelfId !== undefined ? { shelfId: partial.shelfId } : {}),
+      ...(partial.shelfPosition !== undefined
+        ? { shelfPosition: partial.shelfPosition }
+        : {}),
+      ...(partial.status !== undefined ? { status: partial.status } : {}),
+      ...(partial.pricePaid !== undefined
+        ? { pricePaid: partial.pricePaid ?? null }
+        : {}),
+      ...(partial.currency !== undefined ? { currency: partial.currency } : {}),
+      ...(partial.acquiredOn !== undefined
+        ? { acquiredOn: partial.acquiredOn ?? null }
+        : {}),
+      ...(partial.store !== undefined ? { store: partial.store ?? null } : {}),
+      ...(partial.condition !== undefined
+        ? { condition: partial.condition ?? null }
+        : {}),
+      ...(partial.notes !== undefined ? { notes: partial.notes ?? null } : {}),
+    })
+    .where(
+      and(
+        eq(libraryItemsTable.id, itemId),
+        eq(libraryItemsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+export async function ormDeleteLibraryItem(
+  itemId: string,
+  userId: string
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .delete(libraryItemsTable)
+    .where(
+      and(
+        eq(libraryItemsTable.id, itemId),
+        eq(libraryItemsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+export async function ormUpdateShelfSortMode(
+  shelfId: string,
+  userId: string,
+  sortMode: Shelf["sortMode"]
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .update(shelvesTable)
+    .set({ sortMode })
+    .where(
+      and(
+        eq(shelvesTable.id, shelfId),
+        eq(shelvesTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+export async function ormDeleteReview(
+  reviewId: string,
+  userId: string
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .delete(reviewsTable)
+    .where(
+      and(
+        eq(reviewsTable.id, reviewId),
+        eq(reviewsTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+export async function ormUpdateWishlistItem(
+  wishId: string,
+  userId: string,
+  partial: Partial<
+    Pick<
+      WishlistItem,
+      "editionId" | "priority" | "targetPrice" | "currency" | "notes" | "status"
+    >
+  >
+): Promise<void> {
+  const db = getOrmDb();
+  await db
+    .update(wishlistTable)
+    .set({
+      ...(partial.editionId !== undefined
+        ? { editionId: partial.editionId ?? null }
+        : {}),
+      ...(partial.priority !== undefined ? { priority: partial.priority } : {}),
+      ...(partial.targetPrice !== undefined
+        ? { targetPrice: partial.targetPrice ?? null }
+        : {}),
+      ...(partial.currency !== undefined ? { currency: partial.currency } : {}),
+      ...(partial.notes !== undefined ? { notes: partial.notes ?? null } : {}),
+      ...(partial.status !== undefined ? { status: partial.status } : {}),
+    })
+    .where(
+      and(
+        eq(wishlistTable.id, wishId),
+        eq(wishlistTable.userId, assertNonEmptyUserId(userId))
+      )
+    );
+}
+
+/**
+ * Busca enxuta de detalhe de livro (`/livros/[id]`) sem hidratar todo o acervo do usuário.
+ * Aceita `id` sendo `work.id`, `library_items.id` ou `editions.id`.
+ */
+export async function ormGetBookDetailById(
+  userId: string,
+  id: string
+): Promise<{
+  work: Work;
+  editions: Edition[];
+  primaryEditionId?: string;
+  items: Array<LibraryItem & { shelf?: Shelf }>;
+  readings: Reading[];
+  review?: Review;
+  wishlistItem?: WishlistItem;
+} | null> {
+  const safeUserId = assertNonEmptyUserId(userId);
+  const db = getOrmDb();
+
+  let workId: string | null = null;
+  let preferredEditionId: string | undefined;
+
+  const [directWorkRows, directItemRows, directEditionRows] = await Promise.all(
+    [
+      db
+        .select()
+        .from(worksTable)
+        .where(and(eq(worksTable.id, id), eq(worksTable.userId, safeUserId))),
+      db
+        .select()
+        .from(libraryItemsTable)
+        .where(
+          and(
+            eq(libraryItemsTable.id, id),
+            eq(libraryItemsTable.userId, safeUserId)
+          )
+        ),
+      db
+        .select()
+        .from(editionsTable)
+        .where(
+          and(eq(editionsTable.id, id), eq(editionsTable.userId, safeUserId))
+        ),
+    ]
+  );
+
+  let workRow = directWorkRows[0] ?? null;
+  if (workRow) {
+    workId = workRow.id;
+  } else if (directItemRows[0]) {
+    const itemEdRows = await db
+      .select()
+      .from(editionsTable)
+      .where(
+        and(
+          eq(editionsTable.id, directItemRows[0].editionId),
+          eq(editionsTable.userId, safeUserId)
+        )
+      );
+    if (itemEdRows[0]) {
+      preferredEditionId = itemEdRows[0].id;
+      workId = itemEdRows[0].workId;
+    }
+  } else if (directEditionRows[0]) {
+    preferredEditionId = directEditionRows[0].id;
+    workId = directEditionRows[0].workId;
+  }
+
+  if (!workId) return null;
+  if (!workRow) {
+    const found = await db
+      .select()
+      .from(worksTable)
+      .where(and(eq(worksTable.id, workId), eq(worksTable.userId, safeUserId)));
+    workRow = found[0] ?? null;
+  }
+  if (!workRow) return null;
+
+  const [editionRows, readingRows, reviewRows, wishRows, shelves] =
+    await Promise.all([
+      db
+        .select()
+        .from(editionsTable)
+        .where(
+          and(
+            eq(editionsTable.workId, workId),
+            eq(editionsTable.userId, safeUserId)
+          )
+        ),
+      db
+        .select()
+        .from(readingsTable)
+        .where(
+          and(
+            eq(readingsTable.workId, workId),
+            eq(readingsTable.userId, safeUserId)
+          )
+        )
+        .orderBy(desc(readingsTable.updatedAt)),
+      db
+        .select()
+        .from(reviewsTable)
+        .where(
+          and(
+            eq(reviewsTable.workId, workId),
+            eq(reviewsTable.userId, safeUserId)
+          )
+        ),
+      db
+        .select()
+        .from(wishlistTable)
+        .where(
+          and(
+            eq(wishlistTable.workId, workId),
+            eq(wishlistTable.userId, safeUserId)
+          )
+        ),
+      ormGetShelves(safeUserId),
+    ]);
+
+  const itemRowsNested = await Promise.all(
+    editionRows.map((ed) =>
+      db
+        .select()
+        .from(libraryItemsTable)
+        .where(
+          and(
+            eq(libraryItemsTable.userId, safeUserId),
+            eq(libraryItemsTable.editionId, ed.id)
+          )
+        )
+    )
+  );
+  const rawItems = itemRowsNested.flat();
+  const coverByEd = new Map<string, LibraryItemCoverOverride>();
+  for (const r of rawItems) {
+    if (
+      r.coverUrl ||
+      r.coverLocked ||
+      r.spineColor ||
+      r.spineAccent ||
+      r.coverSource
+    ) {
+      coverByEd.set(r.editionId, {
+        coverUrl: r.coverUrl ?? undefined,
+        coverSource: (r.coverSource as Edition["coverSource"]) ?? null,
+        coverLocked: Boolean(r.coverLocked),
+        coverSelectedAt: r.coverSelectedAt ?? undefined,
+        spineColor: r.spineColor ?? undefined,
+        spineAccent: r.spineAccent ?? undefined,
+      });
+    }
+  }
+
+  const work: Work = {
+    id: workRow.id,
+    ownerId: workRow.userId,
+    title: workRow.title,
+    originalTitle: workRow.originalTitle ?? undefined,
+    originalLanguage: workRow.originalLanguage ?? "pt-BR",
+    contributors: JSON.parse(workRow.contributorsJson || "[]") as Contributor[],
+    firstPublishedYear: workRow.firstPublishedYear ?? undefined,
+    primaryGenre: workRow.primaryGenre ?? undefined,
+    description: workRow.description ?? undefined,
+    fingerprint: workRow.fingerprint,
+    source: (workRow.source as Work["source"]) ?? "manual",
+    createdAt: workRow.createdAt,
+  };
+
+  const editions: Edition[] = editionRows.map((r) => {
+    const ov = coverByEd.get(r.id);
+    return {
+      id: r.id,
+      workId: r.workId,
+      ownerId: r.userId,
+      isbn13: r.isbn13 ?? undefined,
+      isbn10: r.isbn10 ?? undefined,
+      title: r.title,
+      publisher: r.publisher ?? undefined,
+      language: r.language ?? "pt-BR",
+      format: r.format as BookFormat,
+      pages: r.pages ?? undefined,
+      durationSeconds: r.durationSeconds ?? undefined,
+      coverUrl: ov?.coverUrl ?? r.coverUrl ?? undefined,
+      coverSource:
+        ov?.coverSource ?? (r.coverSource as Edition["coverSource"]) ?? null,
+      coverLocked: Boolean(ov?.coverLocked || r.coverLocked),
+      coverSelectedAt: ov?.coverSelectedAt ?? r.coverSelectedAt ?? undefined,
+      coverColor: ov?.spineColor ?? r.coverColor ?? undefined,
+      coverAccentColor: ov?.spineAccent ?? r.coverAccentColor ?? undefined,
+      contributors: JSON.parse(r.contributorsJson || "[]") as Contributor[],
+      source: "manual",
+      createdAt: r.createdAt,
+    };
+  });
+
+  const shelvesById = new Map(shelves.map((s) => [s.id, s]));
+  const items = rawItems.map((r) => ({
+    id: r.id,
+    userId: r.userId,
+    editionId: r.editionId,
+    shelfId: r.shelfId,
+    shelfPosition: r.shelfPosition,
+    status: r.status as OwnershipStatus,
+    pricePaid: r.pricePaid ?? undefined,
+    currency: r.currency,
+    acquiredOn: r.acquiredOn ?? undefined,
+    store: r.store ?? undefined,
+    condition: (r.condition as LibraryItem["condition"]) ?? undefined,
+    notes: r.notes ?? undefined,
+    createdAt: r.createdAt,
+    shelf: shelvesById.get(r.shelfId),
+  }));
+
+  const readings: Reading[] = readingRows.map((r) => ({
+    id: r.id,
+    userId: r.userId,
+    workId: r.workId,
+    editionId: r.editionId ?? undefined,
+    format: r.format as BookFormat,
+    status: r.status as ReadingStatus,
+    startedOn: r.startedOn ?? undefined,
+    finishedOn: r.finishedOn ?? undefined,
+    progressUnit: r.progressUnit as ProgressUnit,
+    progressValue: r.progressValue,
+    progressTotal: r.progressTotal ?? undefined,
+    countsForGoals: r.countsForGoals,
+    abandonReason: r.abandonReason ?? undefined,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  }));
+
+  const revRow = reviewRows[0];
+  const review: Review | undefined = revRow
+    ? {
+        id: revRow.id,
+        userId: revRow.userId,
+        workId: revRow.workId,
+        rating: revRow.rating,
+        narrationRating: revRow.narrationRating ?? undefined,
+        body: revRow.body ?? undefined,
+        isPrivate: revRow.isPrivate,
+        updatedAt: revRow.updatedAt,
+      }
+    : undefined;
+
+  const activeWishRow = wishRows.find((w) => w.status === "wanted");
+  const wishlistItem: WishlistItem | undefined = activeWishRow
+    ? {
+        id: activeWishRow.id,
+        userId: activeWishRow.userId,
+        workId: activeWishRow.workId,
+        editionId: activeWishRow.editionId ?? undefined,
+        priority: activeWishRow.priority as WishlistItem["priority"],
+        targetPrice: activeWishRow.targetPrice ?? undefined,
+        currency: activeWishRow.currency,
+        notes: activeWishRow.notes ?? undefined,
+        status: activeWishRow.status as WishStatus,
+        createdAt: activeWishRow.createdAt,
+      }
+    : undefined;
+
+  return {
+    work,
+    editions,
+    primaryEditionId: preferredEditionId,
+    items,
+    readings,
+    review,
+    wishlistItem,
+  };
+}
+
 /**
  * Fábrica de repositório D1 estritamente escopada a um único `userId` (`repo(userId)`).
  * Toda leitura e mutação fixa o `userId` no servidor, bloqueando acesso cruzado entre contas.
@@ -1060,24 +1731,41 @@ export function createUserRepository(rawUserId: string) {
     getWorkById: (workId: string) => ormGetWorkById(workId, userId),
     insertWork: (work: Omit<Work, "ownerId">) =>
       ormInsertWork({ ...work, ownerId: userId }),
+    updateWork: (
+      workId: string,
+      partial: Parameters<typeof ormUpdateWork>[2]
+    ) => ormUpdateWork(workId, userId, partial),
 
     getEditions: () => ormGetEditions(userId),
     insertEdition: (edition: Omit<Edition, "ownerId">) =>
       ormInsertEdition({ ...edition, ownerId: userId }),
+    updateEdition: (
+      editionId: string,
+      partial: Parameters<typeof ormUpdateEdition>[2]
+    ) => ormUpdateEdition(editionId, userId, partial),
 
     getShelves: () => ormGetShelves(userId),
     insertShelves: (shelves: Array<Omit<Shelf, "userId">>) =>
       ormInsertShelves(shelves.map((s) => ({ ...s, userId }))),
+    updateShelfSortMode: (shelfId: string, sortMode: Shelf["sortMode"]) =>
+      ormUpdateShelfSortMode(shelfId, userId, sortMode),
 
     getLibraryItems: () => ormGetLibraryItems(userId),
+    getLibraryItemsWithCoverOverrides: () =>
+      ormGetLibraryItemsWithCoverOverrides(userId),
     insertLibraryItem: (
       item: Omit<LibraryItem, "userId">,
       cover?: Parameters<typeof ormInsertLibraryItem>[1]
     ) => ormInsertLibraryItem({ ...item, userId }, cover),
+    updateLibraryItem: (
+      itemId: string,
+      partial: Parameters<typeof ormUpdateLibraryItem>[2]
+    ) => ormUpdateLibraryItem(itemId, userId, partial),
     updateLibraryItemCover: (
       itemId: string,
       cover: Parameters<typeof ormUpdateLibraryItemCover>[2]
     ) => ormUpdateLibraryItemCover(itemId, userId, cover),
+    deleteLibraryItem: (itemId: string) => ormDeleteLibraryItem(itemId, userId),
 
     getReadings: () => ormGetReadings(userId),
     insertReading: (reading: Omit<Reading, "userId">) =>
@@ -1088,6 +1776,7 @@ export function createUserRepository(rawUserId: string) {
     getReviews: () => ormGetReviews(userId),
     upsertReview: (review: Omit<Review, "userId">) =>
       ormUpsertReview({ ...review, userId }),
+    deleteReview: (reviewId: string) => ormDeleteReview(reviewId, userId),
 
     getGoals: () => ormGetGoals(userId),
     insertGoal: (goal: Omit<ReadingGoal, "userId">) =>
@@ -1099,6 +1788,10 @@ export function createUserRepository(rawUserId: string) {
     getWishlist: () => ormGetWishlist(userId),
     insertWishlistItem: (item: Omit<WishlistItem, "userId">) =>
       ormInsertWishlistItem({ ...item, userId }),
+    updateWishlistItem: (
+      wishId: string,
+      partial: Parameters<typeof ormUpdateWishlistItem>[2]
+    ) => ormUpdateWishlistItem(wishId, userId, partial),
     deleteWishlistItem: (wishId: string) =>
       ormDeleteWishlistItem(wishId, userId),
 
@@ -1107,6 +1800,9 @@ export function createUserRepository(rawUserId: string) {
       settings: Omit<Parameters<typeof ormUpsertUserSettings>[0], "userId">
     ) => ormUpsertUserSettings({ ...settings, userId }),
 
+    getBookDetailById: (id: string) => ormGetBookDetailById(userId, id),
     loadWorkspace: () => ormLoadUserWorkspace(userId),
   };
 }
+
+export type ScopedUserRepository = ReturnType<typeof createUserRepository>;

@@ -64,13 +64,15 @@ function createSqliteD1Adapter(sqlite: DatabaseSync): D1DatabaseLike {
       return {
         results: rows,
         success: true,
-        meta: {},
+        meta: { rows_read: rows.length },
       };
     },
     async raw<T = unknown[]>() {
       return getRawStmt(sql).all(...normalizeParams(boundParams)) as T[];
     },
   });
+
+  let inBatchTx = false;
 
   return {
     prepare(sql: string) {
@@ -82,10 +84,31 @@ function createSqliteD1Adapter(sqlite: DatabaseSync): D1DatabaseLike {
         success: boolean;
         meta: Record<string, unknown>;
       }> = [];
-      for (const stmt of statements) {
-        out.push(await stmt.all<T>());
+      const startedTx = !inBatchTx;
+      if (startedTx) {
+        sqlite.exec("BEGIN IMMEDIATE;");
+        inBatchTx = true;
       }
-      return out;
+      try {
+        for (const stmt of statements) {
+          out.push(await stmt.all<T>());
+        }
+        if (startedTx) {
+          sqlite.exec("COMMIT;");
+          inBatchTx = false;
+        }
+        return out;
+      } catch (err) {
+        if (startedTx) {
+          inBatchTx = false;
+          try {
+            sqlite.exec("ROLLBACK;");
+          } catch {
+            // ignora erro se a transação já foi revertida pelo SQLite
+          }
+        }
+        throw err;
+      }
     },
     async exec(sql: string) {
       const t0 = performance.now();

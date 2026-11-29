@@ -1,10 +1,10 @@
 import "server-only";
+import { getRequestUserProfile } from "@/server/db/request-context";
 import { getAuthenticatedWorkspace } from "@/server/store/memory-repository";
 import type { UserProfile } from "@/lib/domain";
 
 export async function getCurrentProfile(): Promise<UserProfile | null> {
-  const ws = await getAuthenticatedWorkspace();
-  return ws?.profile ?? null;
+  return getRequestUserProfile();
 }
 
 export async function getUndoBannerInfo(): Promise<{
