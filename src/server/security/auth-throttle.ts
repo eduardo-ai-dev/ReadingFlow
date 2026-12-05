@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import {
   getCloudflareD1Binding,
   getD1Database,
   getTestSqliteDatabase,
+  type D1DatabaseLike,
+  type D1PreparedStatementLike,
 } from "@/server/db/connection";
 import { getAuthSecurityConfig } from "@/server/security/auth-config";
 import {
@@ -222,6 +225,253 @@ function computeLockoutDurationSeconds(
   return safeSteps[idx] ?? 3600;
 }
 
+const UPSERT_ATTEMPT_SQL = `INSERT INTO auth_login_attempts (
+  scope_type, scope_key, consecutive_failures, window_started_at_ms,
+  locked_until_ms, lockout_level, last_failure_at_ms, last_success_at_ms,
+  alert_sent_at_ms, updated_at_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(scope_type, scope_key) DO UPDATE SET
+  consecutive_failures = excluded.consecutive_failures,
+  window_started_at_ms = excluded.window_started_at_ms,
+  locked_until_ms = excluded.locked_until_ms,
+  lockout_level = excluded.lockout_level,
+  last_failure_at_ms = excluded.last_failure_at_ms,
+  last_success_at_ms = excluded.last_success_at_ms,
+  alert_sent_at_ms = excluded.alert_sent_at_ms,
+  updated_at_ms = excluded.updated_at_ms`;
+
+const UPSERT_ATTACK_STATE_SQL = `INSERT INTO auth_security_state (state_key, value_int, updated_at_ms)
+VALUES ('attack_mode_until_ms', ?, ?)
+ON CONFLICT(state_key) DO UPDATE SET
+  value_int = excluded.value_int,
+  updated_at_ms = excluded.updated_at_ms`;
+
+function scheduleD1WaitUntil(work: Promise<unknown>): void {
+  const safeWork = work.catch((err) => {
+    console.error(
+      "[auth-throttle] D1 async persistence failed:",
+      err instanceof Error ? err.message : String(err)
+    );
+  });
+  try {
+    const cfCtx = getCloudflareContext({ async: false }) as {
+      ctx?: { waitUntil?: (p: Promise<unknown>) => void };
+    } | null;
+    if (cfCtx?.ctx && typeof cfCtx.ctx.waitUntil === "function") {
+      cfCtx.ctx.waitUntil(safeWork);
+    }
+  } catch {
+    // Fora do runtime Cloudflare Workers (ex.: Next dev / Vitest), a promise executa em background com log.
+  }
+}
+
+function bindAttemptUpsert(
+  d1: D1DatabaseLike,
+  row: AttemptRow
+): D1PreparedStatementLike {
+  return d1
+    .prepare(UPSERT_ATTEMPT_SQL)
+    .bind(
+      row.scope_type,
+      row.scope_key,
+      row.consecutive_failures,
+      row.window_started_at_ms,
+      row.locked_until_ms,
+      row.lockout_level,
+      row.last_failure_at_ms,
+      row.last_success_at_ms,
+      row.alert_sent_at_ms,
+      row.updated_at_ms
+    );
+}
+
+async function hydrateThrottleFromD1(params: {
+  d1: D1DatabaseLike;
+  scopes: Array<[ThrottleScopeType, string]>;
+  attackWindowCutoff?: number;
+}): Promise<{ distinctAccounts: number; distinctIps: number }> {
+  const statements: D1PreparedStatementLike[] = params.scopes.map(
+    ([scopeType, scopeKey]) =>
+      params.d1
+        .prepare(
+          `SELECT scope_type, scope_key, consecutive_failures, window_started_at_ms,
+                  locked_until_ms, lockout_level, last_failure_at_ms, last_success_at_ms,
+                  alert_sent_at_ms, updated_at_ms
+           FROM auth_login_attempts
+           WHERE scope_type = ? AND scope_key = ?`
+        )
+        .bind(scopeType, scopeKey)
+  );
+
+  const attackStateIdx = statements.length;
+  statements.push(
+    params.d1.prepare(
+      `SELECT value_int FROM auth_security_state WHERE state_key = 'attack_mode_until_ms'`
+    )
+  );
+
+  const attackStatsIdx =
+    params.attackWindowCutoff !== undefined ? statements.length : -1;
+  if (params.attackWindowCutoff !== undefined) {
+    statements.push(
+      params.d1
+        .prepare(
+          `SELECT COUNT(DISTINCT account_hmac) AS distinct_accounts,
+                  COUNT(DISTINCT ip_key) AS distinct_ips
+           FROM auth_attack_events
+           WHERE created_at_ms >= ?`
+        )
+        .bind(params.attackWindowCutoff)
+    );
+  }
+
+  const results = await params.d1.batch<Record<string, unknown>>(statements);
+
+  for (let i = 0; i < params.scopes.length; i++) {
+    const scope = params.scopes[i];
+    if (!scope) continue;
+    const [scopeType, scopeKey] = scope;
+    const row = results[i]?.results?.[0] as AttemptRow | undefined;
+    const key = attemptMapKey(scopeType, scopeKey);
+    if (row) {
+      memAttempts.set(key, {
+        scope_type: row.scope_type,
+        scope_key: row.scope_key,
+        consecutive_failures: Number(row.consecutive_failures ?? 0),
+        window_started_at_ms: Number(row.window_started_at_ms ?? 0),
+        locked_until_ms: Number(row.locked_until_ms ?? 0),
+        lockout_level: Number(row.lockout_level ?? 0),
+        last_failure_at_ms: Number(row.last_failure_at_ms ?? 0),
+        last_success_at_ms: Number(row.last_success_at_ms ?? 0),
+        alert_sent_at_ms: Number(row.alert_sent_at_ms ?? 0),
+        updated_at_ms: Number(row.updated_at_ms ?? 0),
+      });
+    } else {
+      memAttempts.delete(key);
+    }
+  }
+
+  const attackRow = results[attackStateIdx]?.results?.[0] as
+    { value_int?: number } | undefined;
+  memAttackModeUntilMs = Number(attackRow?.value_int ?? 0);
+
+  if (attackStatsIdx >= 0) {
+    const statsRow = results[attackStatsIdx]?.results?.[0] as
+      { distinct_accounts?: number; distinct_ips?: number } | undefined;
+    return {
+      distinctAccounts: Number(statsRow?.distinct_accounts ?? 0),
+      distinctIps: Number(statsRow?.distinct_ips ?? 0),
+    };
+  }
+
+  return { distinctAccounts: 0, distinctIps: 0 };
+}
+
+function evaluatePreAuthGateFromReader(
+  params: {
+    accountHmac: string;
+    clientIp: string;
+    knownDeviceId?: string | null;
+    nowMs?: number;
+  },
+  readAttempt: (
+    scopeType: ThrottleScopeType,
+    scopeKey: string
+  ) => AttemptRow | null,
+  readAttackUntil: () => number
+): PreAuthGateDecision {
+  const cfg = getAuthSecurityConfig();
+  const nowMs = params.nowMs ?? Date.now();
+  const ipKey = normalizeClientIp(params.clientIp);
+  const pairKey = `${ipKey}:${params.accountHmac}`;
+  const isKnownDevice = Boolean(params.knownDeviceId);
+  const deviceAccountKey = params.knownDeviceId
+    ? `${params.knownDeviceId}:${params.accountHmac}`
+    : null;
+
+  const attackUntilMs = readAttackUntil();
+  const attackModeActive = attackUntilMs > nowMs;
+
+  // 1. Verifica bloqueio por IP (5 min)
+  const ipRow = readAttempt("ip", ipKey);
+  if (ipRow && ipRow.locked_until_ms > nowMs) {
+    return {
+      allowed: false,
+      blockedBy: "ip_limit",
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((ipRow.locked_until_ms - nowMs) / 1000)
+      ),
+      attackModeActive,
+      requiresCaptcha: false,
+      isKnownDevice,
+    };
+  }
+
+  // 2. Verifica bloqueio da conta (ou do dispositivo conhecido para mitigar DoS malicioso contra a vítima)
+  const accountScopeType: ThrottleScopeType = isKnownDevice
+    ? "device_account"
+    : "account";
+  const accountScopeKey =
+    isKnownDevice && deviceAccountKey ? deviceAccountKey : params.accountHmac;
+  const primaryRow = readAttempt(accountScopeType, accountScopeKey);
+
+  if (primaryRow && primaryRow.locked_until_ms > nowMs) {
+    return {
+      allowed: false,
+      blockedBy: "account_lockout",
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((primaryRow.locked_until_ms - nowMs) / 1000)
+      ),
+      attackModeActive,
+      requiresCaptcha: false,
+      isKnownDevice,
+    };
+  }
+
+  // 3. Verifica bloqueio do par (IP, conta)
+  const pairRow = readAttempt("pair", pairKey);
+  if (pairRow && pairRow.locked_until_ms > nowMs) {
+    return {
+      allowed: false,
+      blockedBy: "pair_lockout",
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((pairRow.locked_until_ms - nowMs) / 1000)
+      ),
+      attackModeActive,
+      requiresCaptcha: false,
+      isKnownDevice,
+    };
+  }
+
+  // 4. Exige CAPTCHA no Modo Ataque para todos OU como degrau pré-bloqueio para dispositivos desconhecidos
+  const accountWindowMs = cfg.accountWindowSeconds * 1000;
+  const recentAccountFailures =
+    primaryRow && nowMs - primaryRow.window_started_at_ms <= accountWindowMs
+      ? primaryRow.consecutive_failures
+      : 0;
+
+  const captchaRequiredByStep =
+    !isKnownDevice &&
+    cfg.captchaProvider !== "none" &&
+    recentAccountFailures >= cfg.captchaFailStepBeforeLockout;
+
+  const captchaRequiredByAttack =
+    attackModeActive && cfg.captchaProvider !== "none";
+
+  const requiresCaptcha = captchaRequiredByAttack || captchaRequiredByStep;
+
+  return {
+    allowed: true,
+    retryAfterSeconds: 0,
+    attackModeActive,
+    requiresCaptcha,
+    isKnownDevice,
+  };
+}
+
 /**
  * Avalia atomicamente o gate pré-autenticação:
  * - Modo ataque global (muitas contas distintas falhando de poucos IPs): exige CAPTCHA para todos e reduz limite de IP pela metade.
@@ -235,98 +485,47 @@ export function evaluatePreAuthGate(params: {
   knownDeviceId?: string | null;
   nowMs?: number;
 }): PreAuthGateDecision {
-  const cfg = getAuthSecurityConfig();
-  const nowMs = params.nowMs ?? Date.now();
+  return runImmediateTx(() =>
+    evaluatePreAuthGateFromReader(params, readAttemptRow, readAttackModeUntilMs)
+  );
+}
+
+/**
+ * Versão assíncrona para Cloudflare Workers: hidrata o estado de bloqueio do D1
+ * antes de avaliar o gate, evitando depender apenas da memória volátil do isolate.
+ */
+export async function evaluatePreAuthGateD1(
+  params: {
+    accountHmac: string;
+    clientIp: string;
+    knownDeviceId?: string | null;
+    nowMs?: number;
+  },
+  d1Override?: D1DatabaseLike | null
+): Promise<PreAuthGateDecision> {
+  const d1 = d1Override !== undefined ? d1Override : getCloudflareD1Binding();
+  if (!d1) {
+    return evaluatePreAuthGate(params);
+  }
+
   const ipKey = normalizeClientIp(params.clientIp);
   const pairKey = `${ipKey}:${params.accountHmac}`;
-  const isKnownDevice = Boolean(params.knownDeviceId);
-  const deviceAccountKey = params.knownDeviceId
-    ? `${params.knownDeviceId}:${params.accountHmac}`
-    : null;
+  const scopes: Array<[ThrottleScopeType, string]> = [
+    ["ip", ipKey],
+    ["pair", pairKey],
+    params.knownDeviceId
+      ? ["device_account", `${params.knownDeviceId}:${params.accountHmac}`]
+      : ["account", params.accountHmac],
+  ];
 
-  return runImmediateTx(() => {
-    const attackUntilMs = readAttackModeUntilMs();
-    const attackModeActive = attackUntilMs > nowMs;
+  await hydrateThrottleFromD1({ d1, scopes });
 
-    // 1. Verifica bloqueio por IP (5 min)
-    const ipRow = readAttemptRow("ip", ipKey);
-    if (ipRow && ipRow.locked_until_ms > nowMs) {
-      return {
-        allowed: false,
-        blockedBy: "ip_limit",
-        retryAfterSeconds: Math.max(
-          1,
-          Math.ceil((ipRow.locked_until_ms - nowMs) / 1000)
-        ),
-        attackModeActive,
-        requiresCaptcha: false,
-        isKnownDevice,
-      };
-    }
-
-    // 2. Verifica bloqueio da conta (ou do dispositivo conhecido para mitigar DoS malicioso contra a vítima)
-    const accountScopeType: ThrottleScopeType = isKnownDevice
-      ? "device_account"
-      : "account";
-    const accountScopeKey =
-      isKnownDevice && deviceAccountKey ? deviceAccountKey : params.accountHmac;
-    const primaryRow = readAttemptRow(accountScopeType, accountScopeKey);
-
-    if (primaryRow && primaryRow.locked_until_ms > nowMs) {
-      return {
-        allowed: false,
-        blockedBy: "account_lockout",
-        retryAfterSeconds: Math.max(
-          1,
-          Math.ceil((primaryRow.locked_until_ms - nowMs) / 1000)
-        ),
-        attackModeActive,
-        requiresCaptcha: false,
-        isKnownDevice,
-      };
-    }
-
-    // 3. Verifica bloqueio do par (IP, conta)
-    const pairRow = readAttemptRow("pair", pairKey);
-    if (pairRow && pairRow.locked_until_ms > nowMs) {
-      return {
-        allowed: false,
-        blockedBy: "pair_lockout",
-        retryAfterSeconds: Math.max(
-          1,
-          Math.ceil((pairRow.locked_until_ms - nowMs) / 1000)
-        ),
-        attackModeActive,
-        requiresCaptcha: false,
-        isKnownDevice,
-      };
-    }
-
-    // 4. Exige CAPTCHA no Modo Ataque para todos OU como degrau pré-bloqueio para dispositivos desconhecidos
-    const accountWindowMs = cfg.accountWindowSeconds * 1000;
-    const recentAccountFailures =
-      primaryRow && nowMs - primaryRow.window_started_at_ms <= accountWindowMs
-        ? primaryRow.consecutive_failures
-        : 0;
-
-    const captchaRequiredByStep =
-      !isKnownDevice &&
-      cfg.captchaProvider !== "none" &&
-      recentAccountFailures >= cfg.captchaFailStepBeforeLockout;
-
-    const captchaRequiredByAttack =
-      attackModeActive && cfg.captchaProvider !== "none";
-
-    const requiresCaptcha = captchaRequiredByAttack || captchaRequiredByStep;
-
-    return {
-      allowed: true,
-      retryAfterSeconds: 0,
-      attackModeActive,
-      requiresCaptcha,
-      isKnownDevice,
-    };
-  });
+  return evaluatePreAuthGateFromReader(
+    params,
+    (scopeType, scopeKey) =>
+      memAttempts.get(attemptMapKey(scopeType, scopeKey)) ?? null,
+    () => memAttackModeUntilMs
+  );
 }
 
 function applyAccountFailureToRow(
@@ -598,6 +797,166 @@ export function recordAuthFailureAtomic(params: {
 }
 
 /**
+ * Persiste uma falha de login no D1 de forma assíncrona via `ctx.waitUntil`,
+ * após hidratar os contadores atuais do D1 para consistência entre isolates.
+ */
+export async function recordAuthFailureD1(
+  params: {
+    accountHmac: string;
+    clientIp: string;
+    knownDeviceId?: string | null;
+    nowMs?: number;
+  },
+  d1Override?: D1DatabaseLike | null
+): Promise<RecordedFailureResult> {
+  const d1 = d1Override !== undefined ? d1Override : getCloudflareD1Binding();
+  if (!d1) {
+    return recordAuthFailureAtomic(params);
+  }
+
+  const cfg = getAuthSecurityConfig();
+  const nowMs = params.nowMs ?? Date.now();
+  const ipKey = normalizeClientIp(params.clientIp);
+  const pairKey = `${ipKey}:${params.accountHmac}`;
+  const accountWindowMs = cfg.accountWindowSeconds * 1000;
+  const decayMs = cfg.lockoutDecayHours * 3600 * 1000;
+  const ipWindowMs = cfg.ipWindowSeconds * 1000;
+  const pairWindowMs = cfg.pairWindowSeconds * 1000;
+  const attackWindowCutoff = nowMs - cfg.attackModeWindowSeconds * 1000;
+
+  const scopes: Array<[ThrottleScopeType, string]> = [
+    ["account", params.accountHmac],
+    ["pair", pairKey],
+    ["ip", ipKey],
+  ];
+  if (params.knownDeviceId) {
+    scopes.push([
+      "device_account",
+      `${params.knownDeviceId}:${params.accountHmac}`,
+    ]);
+  }
+
+  const attackStats = await hydrateThrottleFromD1({
+    d1,
+    scopes,
+    attackWindowCutoff,
+  });
+
+  let attackUntilMs = memAttackModeUntilMs;
+  let attackModeActive = attackUntilMs > nowMs;
+  let attackModeTriggeredNow = false;
+  const batchStatements: D1PreparedStatementLike[] = [];
+
+  const acctRes = applyAccountFailureToRow(
+    memAttempts.get(attemptMapKey("account", params.accountHmac)) ?? null,
+    "account",
+    params.accountHmac,
+    nowMs,
+    cfg.accountFailThreshold,
+    accountWindowMs,
+    decayMs,
+    cfg.lockoutStepsSeconds
+  );
+  memAttempts.set(attemptMapKey("account", params.accountHmac), {
+    ...acctRes.row,
+  });
+  batchStatements.push(bindAttemptUpsert(d1, acctRes.row));
+
+  let effectiveRes = acctRes;
+  if (params.knownDeviceId) {
+    const devKey = `${params.knownDeviceId}:${params.accountHmac}`;
+    effectiveRes = applyAccountFailureToRow(
+      memAttempts.get(attemptMapKey("device_account", devKey)) ?? null,
+      "device_account",
+      devKey,
+      nowMs,
+      cfg.accountFailThreshold,
+      accountWindowMs,
+      decayMs,
+      cfg.lockoutStepsSeconds
+    );
+    memAttempts.set(attemptMapKey("device_account", devKey), {
+      ...effectiveRes.row,
+    });
+    batchStatements.push(bindAttemptUpsert(d1, effectiveRes.row));
+  }
+
+  const pairRes = applyAccountFailureToRow(
+    memAttempts.get(attemptMapKey("pair", pairKey)) ?? null,
+    "pair",
+    pairKey,
+    nowMs,
+    cfg.pairFailThreshold,
+    pairWindowMs,
+    decayMs,
+    cfg.lockoutStepsSeconds
+  );
+  memAttempts.set(attemptMapKey("pair", pairKey), { ...pairRes.row });
+  batchStatements.push(bindAttemptUpsert(d1, pairRes.row));
+
+  const effectiveIpThreshold = attackModeActive
+    ? Math.max(2, Math.floor(cfg.ipFailThreshold / 2))
+    : cfg.ipFailThreshold;
+  const ipRes = applyAccountFailureToRow(
+    memAttempts.get(attemptMapKey("ip", ipKey)) ?? null,
+    "ip",
+    ipKey,
+    nowMs,
+    effectiveIpThreshold,
+    ipWindowMs,
+    decayMs,
+    [300, 900, 1800, 3600]
+  );
+  memAttempts.set(attemptMapKey("ip", ipKey), { ...ipRes.row });
+  batchStatements.push(bindAttemptUpsert(d1, ipRes.row));
+
+  batchStatements.push(
+    d1
+      .prepare(`DELETE FROM auth_attack_events WHERE created_at_ms < ?`)
+      .bind(attackWindowCutoff),
+    d1
+      .prepare(
+        `INSERT INTO auth_attack_events (ip_key, account_hmac, created_at_ms) VALUES (?, ?, ?)`
+      )
+      .bind(ipKey, params.accountHmac, nowMs)
+  );
+
+  const distinctAccounts = Math.max(1, attackStats.distinctAccounts + 1);
+  const distinctIps = Math.max(1, attackStats.distinctIps);
+
+  if (
+    distinctAccounts >= cfg.attackModeDistinctAccounts &&
+    (distinctIps <= cfg.attackModeMaxIps || distinctAccounts >= distinctIps * 2)
+  ) {
+    const nextUntil = nowMs + cfg.attackModeDurationSeconds * 1000;
+    if (!attackModeActive) {
+      attackModeTriggeredNow = true;
+    }
+    attackUntilMs = Math.max(attackUntilMs, nextUntil);
+    attackModeActive = true;
+    memAttackModeUntilMs = attackUntilMs;
+    batchStatements.push(
+      d1.prepare(UPSERT_ATTACK_STATE_SQL).bind(attackUntilMs, nowMs)
+    );
+  }
+
+  scheduleD1WaitUntil(d1.batch(batchStatements));
+
+  return {
+    accountFailures: effectiveRes.row.consecutive_failures,
+    accountLockoutStarted: effectiveRes.lockoutStarted,
+    accountLockoutLevel: effectiveRes.row.lockout_level,
+    accountRetryAfterSeconds: effectiveRes.retryAfterSeconds,
+    accountWasAlreadyLocked: effectiveRes.wasAlreadyLocked,
+    shouldSendLockoutAlert: acctRes.shouldSendAlert,
+    ipFailures: ipRes.row.consecutive_failures,
+    ipLocked: ipRes.lockoutStarted || ipRes.wasAlreadyLocked,
+    attackModeTriggeredNow,
+    attackModeActive,
+  };
+}
+
+/**
  * Zera os contadores de falha e nível de bloqueio após login bem-sucedido.
  */
 export function recordAuthSuccessAtomic(params: {
@@ -637,6 +996,64 @@ export function recordAuthSuccessAtomic(params: {
       });
     }
   });
+}
+
+/**
+ * Zera os contadores de falha no D1 de forma assíncrona via `ctx.waitUntil`
+ * após login bem-sucedido.
+ */
+export async function recordAuthSuccessD1(
+  params: {
+    accountHmac: string;
+    clientIp: string;
+    knownDeviceId?: string | null;
+    nowMs?: number;
+  },
+  d1Override?: D1DatabaseLike | null
+): Promise<void> {
+  const d1 = d1Override !== undefined ? d1Override : getCloudflareD1Binding();
+  if (!d1) {
+    recordAuthSuccessAtomic(params);
+    return;
+  }
+
+  const nowMs = params.nowMs ?? Date.now();
+  const ipKey = normalizeClientIp(params.clientIp);
+  const pairKey = `${ipKey}:${params.accountHmac}`;
+  const scopes: Array<[ThrottleScopeType, string]> = [
+    ["account", params.accountHmac],
+    ["pair", pairKey],
+  ];
+  if (params.knownDeviceId) {
+    scopes.push([
+      "device_account",
+      `${params.knownDeviceId}:${params.accountHmac}`,
+    ]);
+  }
+
+  await hydrateThrottleFromD1({ d1, scopes });
+
+  const batchStatements: D1PreparedStatementLike[] = [];
+  for (const [scopeType, scopeKey] of scopes) {
+    const key = attemptMapKey(scopeType, scopeKey);
+    const existing = memAttempts.get(key);
+    const resetRow: AttemptRow = {
+      scope_type: scopeType,
+      scope_key: scopeKey,
+      consecutive_failures: 0,
+      window_started_at_ms: 0,
+      locked_until_ms: 0,
+      lockout_level: 0,
+      last_failure_at_ms: 0,
+      last_success_at_ms: nowMs,
+      alert_sent_at_ms: existing?.alert_sent_at_ms ?? 0,
+      updated_at_ms: nowMs,
+    };
+    memAttempts.set(key, resetRow);
+    batchStatements.push(bindAttemptUpsert(d1, resetRow));
+  }
+
+  scheduleD1WaitUntil(d1.batch(batchStatements));
 }
 
 /**

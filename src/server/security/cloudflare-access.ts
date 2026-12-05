@@ -263,11 +263,14 @@ export function resolveDevMockIdentity(
 export function isCloudflareAccessEnforced(
   env: EnvLike = process.env
 ): boolean {
-  if (isProductionRuntime(env)) {
-    return true;
-  }
   const enforceRaw = env.CF_ACCESS_ENFORCE?.trim().toLowerCase();
   if (enforceRaw === "true" || enforceRaw === "1") {
+    return true;
+  }
+  if (isProductionRuntime(env)) {
+    if (env.AUTH_LOCAL_ENABLED?.trim().toLowerCase() === "true") {
+      return false;
+    }
     return true;
   }
   if (enforceRaw === "false" || enforceRaw === "0") {

@@ -89,10 +89,10 @@ import {
 } from "@/server/security/secrets";
 import {
   consumeOneTimeAuthSecret,
-  evaluatePreAuthGate,
+  evaluatePreAuthGateD1,
   issueOneTimeAuthSecret,
-  recordAuthFailureAtomic,
-  recordAuthSuccessAtomic,
+  recordAuthFailureD1,
+  recordAuthSuccessD1,
   withAccountAuthLock,
 } from "@/server/security/auth-throttle";
 import { formatDateInTimezone } from "@/lib/dates";
@@ -106,6 +106,7 @@ import {
   ormCreateUser,
   ormFindSession,
   ormFindUserByEmail,
+  ormIsEmailAllowed,
   ormFindUserById,
   ormGetUserSettings,
   ormInsertShelves,
@@ -395,7 +396,7 @@ export async function signInWithEmailAction(
     accountHmac,
     async () => {
       // 1. Gate atômico pré-autenticação (conta, IP, par, modo ataque, dispositivo conhecido)
-      const gate = evaluatePreAuthGate({
+      const gate = await evaluatePreAuthGateD1({
         accountHmac,
         clientIp: ctx.clientIp,
         knownDeviceId: ctx.knownDeviceId,
@@ -489,7 +490,7 @@ export async function signInWithEmailAction(
 
       // 5. Credenciais inválidas (e-mail inexistente OU senha incorreta) -> mesma lógica, mesmo contador, mesma mensagem
       if (!ws || !passwordValid) {
-        const failure = recordAuthFailureAtomic({
+        const failure = await recordAuthFailureD1({
           accountHmac,
           clientIp: ctx.clientIp,
           knownDeviceId: ctx.knownDeviceId,
@@ -562,7 +563,7 @@ export async function signInWithEmailAction(
       }
 
       // 6. Sucesso: zera contadores de falha e nível de bloqueio
-      recordAuthSuccessAtomic({
+      await recordAuthSuccessD1({
         accountHmac,
         clientIp: ctx.clientIp,
         knownDeviceId: ctx.knownDeviceId,
@@ -652,7 +653,7 @@ export async function signUpAction(
   const emailKey = normalizeEmailForIdentity(parsed.data.email);
   const accountHmac = computeAccountHmac(emailKey);
 
-  const gate = evaluatePreAuthGate({
+  const gate = await evaluatePreAuthGateD1({
     accountHmac,
     clientIp: ctx.clientIp,
     knownDeviceId: ctx.knownDeviceId,
@@ -693,6 +694,26 @@ export async function signUpAction(
       return {
         ok: false,
         error: UNIFORM_CAPTCHA_ERROR,
+        statusCode: 403,
+      };
+    }
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    const allowed = await ormIsEmailAllowed(emailKey, process.env);
+    if (!allowed) {
+      logAuthEvent({
+        event: "signup_requested",
+        requestId: ctx.requestId,
+        accountHmac,
+        clientIp: ctx.clientIp,
+        userAgent: ctx.userAgent,
+        internalReason: "email_not_in_allowlist",
+      });
+      await equalizeAuthResponseTime(startedAtMs);
+      return {
+        ok: false,
+        error: "Cadastro restrito a e-mails autorizados.",
         statusCode: 403,
       };
     }
@@ -893,7 +914,7 @@ export async function requestPasswordResetAction(
   const emailKey = normalizeEmailForIdentity(parsed.data.email);
   const accountHmac = computeAccountHmac(emailKey);
 
-  const gate = evaluatePreAuthGate({
+  const gate = await evaluatePreAuthGateD1({
     accountHmac,
     clientIp: ctx.clientIp,
     knownDeviceId: ctx.knownDeviceId,
@@ -1006,7 +1027,7 @@ export async function resetPasswordAction(
   const emailKey = normalizeEmailForIdentity(parsed.data.email);
   const accountHmac = computeAccountHmac(emailKey);
 
-  const gate = evaluatePreAuthGate({
+  const gate = await evaluatePreAuthGateD1({
     accountHmac,
     clientIp: ctx.clientIp,
     knownDeviceId: ctx.knownDeviceId,
@@ -1070,7 +1091,7 @@ export async function resetPasswordAction(
     !dbUser ||
     (!legacyMatched && (!argonCheck.valid || argonCheck.userId !== dbUser.id))
   ) {
-    recordAuthFailureAtomic({
+    await recordAuthFailureD1({
       accountHmac,
       clientIp: ctx.clientIp,
       knownDeviceId: ctx.knownDeviceId,
@@ -1106,7 +1127,7 @@ export async function resetPasswordAction(
   await ormDeleteSessionsByUserId(dbUser.id);
   evictLegacyMemoryUser(dbUser.id);
 
-  recordAuthSuccessAtomic({
+  await recordAuthSuccessD1({
     accountHmac,
     clientIp: ctx.clientIp,
     knownDeviceId: ctx.knownDeviceId,
@@ -1327,7 +1348,7 @@ export async function requestMagicLinkAction(
   const emailKey = normalizeEmailForIdentity(parsed.data.email);
   const accountHmac = computeAccountHmac(emailKey);
 
-  const gate = evaluatePreAuthGate({
+  const gate = await evaluatePreAuthGateD1({
     accountHmac,
     clientIp: ctx.clientIp,
     knownDeviceId: ctx.knownDeviceId,
@@ -1429,7 +1450,7 @@ export async function verifyMagicLinkAction(
   const emailKey = normalizeEmailForIdentity(parsed.data.email);
   const accountHmac = computeAccountHmac(emailKey);
 
-  const gate = evaluatePreAuthGate({
+  const gate = await evaluatePreAuthGateD1({
     accountHmac,
     clientIp: ctx.clientIp,
     knownDeviceId: ctx.knownDeviceId,
@@ -1453,7 +1474,7 @@ export async function verifyMagicLinkAction(
   });
 
   if (!dbUser || !check.valid || check.userId !== dbUser.id) {
-    const failure = recordAuthFailureAtomic({
+    const failure = await recordAuthFailureD1({
       accountHmac,
       clientIp: ctx.clientIp,
       knownDeviceId: ctx.knownDeviceId,
@@ -1482,7 +1503,7 @@ export async function verifyMagicLinkAction(
     };
   }
 
-  recordAuthSuccessAtomic({
+  await recordAuthSuccessD1({
     accountHmac,
     clientIp: ctx.clientIp,
     knownDeviceId: ctx.knownDeviceId,

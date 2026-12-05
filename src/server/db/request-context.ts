@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_SESSION_COOKIE_NAME, isDemoEnabled } from "@/lib/auth-demo";
+import { isLocalAuthEnabled } from "@/lib/auth-mode";
 import { verifyDemoSessionToken } from "@/server/demo/demo-token";
 import { getD1Database } from "@/server/db/connection";
 import { logAuthEvent } from "@/server/security/auth-logger";
@@ -97,6 +98,7 @@ export const getRequestSession = cache(async (): Promise<RequestSession> => {
   const hdrs = await readSafeHeaders();
   const extractedJwt = extractCloudflareAccessJwt(hdrs, cookieStore);
   const accessEnforced = isCloudflareAccessEnforced(process.env);
+  const localAuthEnabled = isLocalAuthEnabled(process.env);
   const devMock = resolveDevMockIdentity(process.env);
 
   if (devMock.blockedInProduction) {
@@ -107,7 +109,7 @@ export const getRequestSession = cache(async (): Promise<RequestSession> => {
     });
   }
 
-  if (accessEnforced || extractedJwt) {
+  if (accessEnforced || (!localAuthEnabled && extractedJwt)) {
     const verified = await verifyCloudflareAccessJwt({
       token: extractedJwt?.token ?? null,
       source: extractedJwt?.source,

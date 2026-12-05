@@ -5,12 +5,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "vars": {
-    "AUTH_LOCAL_ENABLED": "false",
-    "DEMO_ENABLED": "false",
-    // Pendente de confirmação do dono: preencher com a URL canônica final do ambiente
-    // e exportar a MESMA variável em tempo de build (`NEXT_PUBLIC_APP_URL=... npm run deploy`),
-    // pois o Next.js faz inline de NEXT_PUBLIC_* no build e o Wrangler aplica `vars` no runtime.
-    // "NEXT_PUBLIC_APP_URL": "https://<seu-dominio-ou-subdominio>"
+    "NEXT_PUBLIC_APP_URL": "https://readingflow.flowapps.workers.dev",
+    "AUTH_LOCAL_ENABLED": "true",
+    "AUTH_TRUST_PROXY": "1",
+    "DEMO_ENABLED": "false"
   },
   "assets": {
     "directory": ".open-next/assets",
