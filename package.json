@@ -34,9 +34,9 @@
     "@opennextjs/cloudflare": "^1.20.18",
     "@zxing/browser": "^0.2.1",
     "drizzle-orm": "^0.45.4",
-    "framer-motion": "^14.10.1",
-    "lucide-react": "^1.70.0",
-    "next": "16.4.5",
+    "framer-motion": "^14.14.0",
+    "lucide-react": "^1.86.0",
+    "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "^4.6.7"
