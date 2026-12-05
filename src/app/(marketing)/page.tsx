@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { preload } from "react-dom";
 import { isLocalAuthEnabled } from "@/lib/auth-mode";
 import { discoverLandingLayouts } from "@/server/landing/discover-layouts";
 import { HeroRotator } from "@/components/HeroRotator";
@@ -20,6 +21,29 @@ export const dynamic = "force-static";
 export default async function LandingPage() {
   const heroLayouts = await discoverLandingLayouts();
   const localAuthEnabled = isLocalAuthEnabled();
+  const firstHero = heroLayouts[0];
+  if (firstHero) {
+    if (firstHero.mobileAvifSrcSet && firstHero.mobileSrc) {
+      preload(firstHero.mobileSrc, {
+        as: "image",
+        type: "image/avif",
+        imageSrcSet: firstHero.mobileAvifSrcSet,
+        imageSizes: "100vw",
+        media: "(max-width: 767px)",
+        fetchPriority: "high",
+      });
+    }
+    if (firstHero.avifSrcSet) {
+      preload(firstHero.src, {
+        as: "image",
+        type: "image/avif",
+        imageSrcSet: firstHero.avifSrcSet,
+        imageSizes: "100vw",
+        media: "(min-width: 768px)",
+        fetchPriority: "high",
+      });
+    }
+  }
 
   const privacyCommitments = [
     {
