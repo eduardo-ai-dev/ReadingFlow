@@ -8,7 +8,7 @@
     "NEXT_PUBLIC_APP_URL": "https://readingflow.flowapps.workers.dev",
     "AUTH_LOCAL_ENABLED": "true",
     "AUTH_TRUST_PROXY": "1",
-    "DEMO_ENABLED": "false"
+    "DEMO_ENABLED": "true"
   },
   "assets": {
     "directory": ".open-next/assets",
